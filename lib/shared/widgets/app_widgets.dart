@@ -191,6 +191,8 @@ Future<bool> showConfirmDialog(
   String confirmText = '确定',
   String cancelText = '取消',
   bool danger = false,
+  /// 自定义正文。给了它就不再显示 [message]（message 仍用于无障碍朗读）。
+  Widget? content,
 }) async {
   // 对话框打开前先释放输入焦点：无论从哪个输入框唤起确认框，
   // 关闭时都不会把输入法重新弹出来
@@ -203,7 +205,11 @@ Future<bool> showConfirmDialog(
         title: Text(title, style: const TextStyle(fontSize: 16)),
         // 内容可能较长（例如逐条列出未保存的改动），允许滚动而不是溢出。
         content: SingleChildScrollView(
-          child: Text(message, style: const TextStyle(fontSize: 14, height: 1.5)),
+          child: content ??
+              Text(
+                message,
+                style: const TextStyle(fontSize: 14, height: 1.5),
+              ),
         ),
         actions: [
           TextButton(

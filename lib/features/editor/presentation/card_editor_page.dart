@@ -127,6 +127,9 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 世界书条目的 id -> 内容指纹，用于区分新增 / 删除 / 修改。
   Map<String, String> _baselineWorld = const <String, String>{};
 
+  /// 世界书条目的 id -> 标题+正文，用于展示条目内部的增删行。
+  Map<String, String> _baselineWorldBody = const <String, String>{};
+
   /// 差异项在弹窗里的中文名。顺序即展示顺序。
   static const Map<String, String> _fieldLabels = <String, String>{
     'name': '角色名',
@@ -476,6 +479,15 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   void _captureBaseline() {
     _baseline = _snapshot();
     _baselineWorld = _worldSignatures();
+    _baselineWorldBody = <String, String>{
+      for (final e in _worldEntries) e.id: _worldBody(e),
+    };
+  }
+
+  static String _worldBody(_WorldEntryDraft e) {
+    final title = e.commentController.text.trim();
+    final content = e.contentController.text.trim();
+    return title.isEmpty ? content : '$title\n$content';
   }
 
   /// 世界书的变化细化到条数，比只说「世界书」有用得多。
@@ -514,6 +526,312 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     final world = _describeWorldChanges();
     if (world != null) changes.add(world);
     return changes;
+  }
+
+  /// 单行最多展示的字符数。弹窗宽度有限，整段人设铺开会把界面撑爆，
+  /// 这里只保留「变化的那一段」。
+  static const int _diffLineMaxChars = 40;
+
+  /// 行级 diff（LCS）。只关心哪些行被删、哪些行被加。
+  static List<_DiffLine> _lineDiff(String before, String after) {
+    final a = before.isEmpty ? const <String>[] : before.split('\n');
+    final b = after.isEmpty ? const <String>[] : after.split('\n');
+    // 行数过多时 LCS 的 O(n·m) 会明显卡顿，退化成整块替换即可。
+    if (a.length > 300 || b.length > 300) {
+      return <_DiffLine>[
+        for (final line in a) _DiffLine(added: false, text: line),
+        for (final line in b) _DiffLine(added: true, text: line),
+      ];
+    }
+    final n = a.length;
+    final m = b.length;
+    final dp = List<List<int>>.generate(
+      n + 1,
+      (_) => List<int>.filled(m + 1, 0),
+    );
+    for (var i = n - 1; i >= 0; i--) {
+      for (var j = m - 1; j >= 0; j--) {
+        dp[i][j] = a[i] == b[j]
+            ? dp[i + 1][j + 1] + 1
+            : (dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1]);
+      }
+    }
+    final out = <_DiffLine>[];
+    var i = 0;
+    var j = 0;
+    while (i < n && j < m) {
+      if (a[i] == b[j]) {
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        out.add(_DiffLine(added: false, text: a[i]));
+        i++;
+      } else {
+        out.add(_DiffLine(added: true, text: b[j]));
+        j++;
+      }
+    }
+    while (i < n) {
+      out.add(_DiffLine(added: false, text: a[i]));
+      i++;
+    }
+    while (j < m) {
+      out.add(_DiffLine(added: true, text: b[j]));
+      j++;
+    }
+    return out;
+  }
+
+  static String _clipText(String text) {
+    final runes = text.runes.toList();
+    if (runes.length <= _diffLineMaxChars) return text;
+    return '${String.fromCharCodes(runes.take(_diffLineMaxChars))}…';
+  }
+
+  /// 单行对单行的长文本改动：剥掉公共前后缀，只留中间真正变化的部分，
+  /// 这样「在三千字人设末尾加了一句」不会把整段都渲染出来。
+  static List<String> _clipPair(String before, String after) {
+    if (before.runes.length <= _diffLineMaxChars &&
+        after.runes.length <= _diffLineMaxChars) {
+      return <String>[before, after];
+    }
+    final a = before.runes.toList();
+    final b = after.runes.toList();
+    final minLen = a.length < b.length ? a.length : b.length;
+    var p = 0;
+    while (p < minLen && a[p] == b[p]) {
+      p++;
+    }
+    var s = 0;
+    while (s < minLen - p && a[a.length - 1 - s] == b[b.length - 1 - s]) {
+      s++;
+    }
+    String cut(List<int> src) {
+      final end = src.length - s;
+      final mid = src.sublist(p, end < p ? p : end);
+      final buf = StringBuffer();
+      if (p > 0) buf.write('…');
+      if (mid.length <= _diffLineMaxChars) {
+        buf.write(String.fromCharCodes(mid));
+      } else {
+        buf
+          ..write(String.fromCharCodes(mid.take(_diffLineMaxChars)))
+          ..write('…');
+      }
+      if (s > 0) buf.write('…');
+      return buf.toString();
+    }
+
+    return <String>[cut(a), cut(b)];
+  }
+
+  /// 把各字段的差异整理成「字段 + 删行 + 增行」的块，供弹窗按 diff 样式渲染。
+  List<_ChangeBlock> _buildChangeBlocks() {
+    final now = _snapshot();
+    final blocks = <_ChangeBlock>[];
+    for (final entry in _fieldLabels.entries) {
+      final before = _baseline[entry.key] ?? '';
+      final after = now[entry.key] ?? '';
+      if (before == after) continue;
+
+      final lines = _lineDiff(before, after)
+          .where((l) => l.text.trim().isNotEmpty)
+          .toList();
+      final removed = <String>[
+        for (final l in lines)
+          if (!l.added) l.text,
+      ];
+      final added = <String>[
+        for (final l in lines)
+          if (l.added) l.text,
+      ];
+
+      if (removed.isEmpty && added.isEmpty) {
+        // 只动了空行/缩进：仍然说明这个字段被改过
+        blocks.add(
+          _ChangeBlock(
+            label: entry.value,
+            removed: const <String>[],
+            added: const <String>['（空白格式有调整）'],
+          ),
+        );
+      } else if (removed.length == 1 && added.length == 1) {
+        final pair = _clipPair(removed.first, added.first);
+        blocks.add(
+          _ChangeBlock(
+            label: entry.value,
+            removed: <String>[pair[0]],
+            added: <String>[pair[1]],
+          ),
+        );
+      } else {
+        blocks.add(
+          _ChangeBlock(
+            label: entry.value,
+            removed: removed.map(_clipText).toList(),
+            added: added.map(_clipText).toList(),
+          ),
+        );
+      }
+    }
+    blocks.addAll(_buildWorldBlocks());
+    return blocks;
+  }
+
+  List<_ChangeBlock> _buildWorldBlocks() {
+    final blocks = <_ChangeBlock>[];
+    final current = <String, _WorldEntryDraft>{
+      for (final e in _worldEntries) e.id: e,
+    };
+
+    for (final e in _worldEntries) {
+      final name = e.commentController.text.trim();
+      final title = name.isEmpty ? '未命名条目' : name;
+      final before = _baselineWorldBody[e.id];
+      if (before == null) {
+        blocks.add(
+          _ChangeBlock(
+            label: '世界书',
+            removed: const <String>[],
+            added: <String>['新增条目「$title」'],
+          ),
+        );
+        continue;
+      }
+      final after = _worldBody(e);
+      if (before == after) continue;
+      final lines = _lineDiff(before, after)
+          .where((l) => l.text.trim().isNotEmpty)
+          .toList();
+      blocks.add(
+        _ChangeBlock(
+          label: '世界书 · $title',
+          removed: <String>[
+            for (final l in lines)
+              if (!l.added) _clipText(l.text),
+          ],
+          added: <String>[
+            for (final l in lines)
+              if (l.added) _clipText(l.text),
+          ],
+        ),
+      );
+    }
+
+    for (final entry in _baselineWorldBody.entries) {
+      if (current.containsKey(entry.key)) continue;
+      final name = entry.value.split('\n').first.trim();
+      blocks.add(
+        _ChangeBlock(
+          label: '世界书',
+          removed: <String>['删除条目「${name.isEmpty ? '未命名条目' : name}」'],
+          added: const <String>[],
+        ),
+      );
+    }
+    return blocks;
+  }
+
+  /// 「放弃修改」弹窗正文：GitHub 风格的增删预览。
+  Widget _buildDiscardContent(List<String> changes, List<_ChangeBlock> blocks) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final delBg = isDark ? const Color(0x33D9636B) : const Color(0xFFFFEBE9);
+    final delFg = isDark ? const Color(0xFFFFB4AB) : const Color(0xFF82071E);
+    final addBg = isDark ? const Color(0x332E7D32) : const Color(0xFFE6FFEC);
+    final addFg = isDark ? const Color(0xFFA6E3A1) : const Color(0xFF1A7F37);
+    final faint = GlassPalette.inkFaintOf(brightness);
+
+    // 再长就没人看了：最多 10 行增删，其余折叠成一句提示。
+    const maxRows = 10;
+    var shown = 0;
+    var hidden = 0;
+    final children = <Widget>[
+      const Text(
+        '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。',
+        style: TextStyle(fontSize: 13, height: 1.5),
+      ),
+      const SizedBox(height: 12),
+      Text(
+        '本次改动（${changes.length} 项）',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    ];
+
+    Widget row(String sign, String text, Color bg, Color fg) => Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            '$sign $text',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              color: fg,
+              fontFamily: 'monospace',
+            ),
+          ),
+        );
+
+    for (final block in blocks) {
+      if (shown >= maxRows) {
+        hidden += block.removed.length + block.added.length;
+        continue;
+      }
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 3),
+          child: Text(
+            block.label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: faint,
+            ),
+          ),
+        ),
+      );
+      for (final line in block.removed) {
+        if (shown >= maxRows) {
+          hidden++;
+          continue;
+        }
+        children.add(row('−', line, delBg, delFg));
+        shown++;
+      }
+      for (final line in block.added) {
+        if (shown >= maxRows) {
+          hidden++;
+          continue;
+        }
+        children.add(row('+', line, addBg, addFg));
+        shown++;
+      }
+    }
+
+    if (hidden > 0) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            '…还有 $hidden 行改动未显示',
+            style: TextStyle(fontSize: 11, color: faint),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
   }
 
   CharacterCard _buildCard() {
@@ -581,18 +899,19 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                 Navigator.of(context).pop();
                 return;
               }
-              // 只问「要放弃吗」用户得自己回想改了啥；把差异一起列出来，
-              // 才能判断是该留下继续写，还是确实可以走。
+              // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
+              // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
               final changes = _describeChanges();
-              final message = changes.isEmpty
-                  ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
-                  : '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
-                      '\n\n本次改动（${changes.length} 项）：\n'
-                      '${changes.map((c) => '· $c').join('\n')}';
+              final blocks = _buildChangeBlocks();
               final ok = await showConfirmDialog(
                 context,
                 title: '放弃修改？',
-                message: message,
+                message: changes.isEmpty
+                    ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
+                    : '本次改动（${changes.length} 项）',
+                content: changes.isEmpty
+                    ? null
+                    : _buildDiscardContent(changes, blocks),
                 confirmText: '放弃',
                 danger: true,
               );
@@ -2570,6 +2889,27 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       if (mounted) setState(() => _saving = false);
     }
   }
+}
+
+/// 一行 diff：added 为 true 是新增，false 是删除
+class _DiffLine {
+  const _DiffLine({required this.added, required this.text});
+
+  final bool added;
+  final String text;
+}
+
+/// 某个字段（或世界书条目）的增删片段
+class _ChangeBlock {
+  const _ChangeBlock({
+    required this.label,
+    required this.removed,
+    required this.added,
+  });
+
+  final String label;
+  final List<String> removed;
+  final List<String> added;
 }
 
 /// 世界书条目编辑态
