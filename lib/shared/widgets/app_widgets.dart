@@ -201,7 +201,10 @@ Future<bool> showConfirmDialog(
       final scheme = Theme.of(context).colorScheme;
       return AlertDialog(
         title: Text(title, style: const TextStyle(fontSize: 16)),
-        content: Text(message, style: const TextStyle(fontSize: 14, height: 1.5)),
+        // 内容可能较长（例如逐条列出未保存的改动），允许滚动而不是溢出。
+        content: SingleChildScrollView(
+          child: Text(message, style: const TextStyle(fontSize: 14, height: 1.5)),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

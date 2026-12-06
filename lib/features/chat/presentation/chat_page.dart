@@ -281,7 +281,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         size: 15, color: Color(0xFFD9636B)),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
+                      // 报错原文常是排查中转站问题的唯一线索（上游 message、
+                      // 状态码、HTML 标题等），必须能选中或一键带走。
+                      child: SelectableText(
                         state.error!,
                         style: TextStyle(
                           fontSize: 11.5,
@@ -293,8 +295,26 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       ),
                     ),
                     IconButton(
+                      icon: const Icon(Icons.copy_rounded, size: 15),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '复制报错',
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: state.error!),
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('报错信息已复制'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
                       icon: const Icon(Icons.close_rounded, size: 16),
                       visualDensity: VisualDensity.compact,
+                      tooltip: '关闭',
                       onPressed: controller.clearError,
                     ),
                   ],

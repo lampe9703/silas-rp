@@ -118,6 +118,36 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   bool _draftRestored = false;
   Timer? _draftTimer;
 
+  /// 进入页面（或上次保存）时的表单快照。
+  ///
+  /// 退出时拿它和当前值对比，告诉用户「到底改了哪几处」——
+  /// 只说「有未保存修改」等于让用户自己回想，改了十几个字段时根本想不起来。
+  Map<String, String> _baseline = const <String, String>{};
+
+  /// 世界书条目的 id -> 内容指纹，用于区分新增 / 删除 / 修改。
+  Map<String, String> _baselineWorld = const <String, String>{};
+
+  /// 差异项在弹窗里的中文名。顺序即展示顺序。
+  static const Map<String, String> _fieldLabels = <String, String>{
+    'name': '角色名',
+    'summary': '简介',
+    'tags': '标签',
+    'avatar': '头像',
+    'description': '角色人设',
+    'systemPrompt': '系统提示词',
+    'mesExample': '示例对话',
+    'firstMes': '开场白',
+    'greetings': '备选开场白',
+    'statusEnabled': '状态栏开关',
+    'statusFormat': '状态栏格式',
+    'statusRules': '状态栏规则',
+    'statusTemplate': '状态栏模板',
+    'statusText': '状态栏初始值',
+    'statusEntries': '状态栏字段',
+    'guided': '引导字段',
+    'advancedMode': '编辑模式',
+  };
+
   /// 已收藏内容的指纹集合（标题 + 内容），用来判断条目的 ☆ 是否实心。
   ///
   /// 用「标题 + 内容」而不是只比标题：卡里的条目被改动内容后，
@@ -186,10 +216,13 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       final card = repo.byId(widget.cardId!);
       if (card != null) {
         _fillFromCard(card);
+        _captureBaseline();
         return;
       }
     }
     _restoreDraft();
+    // 恢复草稿后同样以当前内容为基准：用户看到的这一版就是他这次编辑的起点。
+    _captureBaseline();
   }
 
   void _fillFromCard(CharacterCard card) {
@@ -395,6 +428,94 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     ref.read(settingsRepositoryProvider).removeRaw(SettingKeys.editorDraft);
   }
 
+  /// 当前表单的扁平快照。只用于比较，不做持久化。
+  Map<String, String> _snapshot() => <String, String>{
+        'name': _cardName.trim(),
+        'summary': _cardSummary.trim(),
+        'tags': _cardTags.join('\u0000'),
+        'avatar': _pendingAvatar != null ? 'pending' : (_avatarPath ?? ''),
+        'description': _description.text.trim(),
+        'systemPrompt': _systemPrompt.text.trim(),
+        'mesExample': _mesExample.text.trim(),
+        'firstMes': _firstMes.text.trim(),
+        'greetings': _greetings.map((c) => c.text.trim()).join('\u0000'),
+        'statusEnabled': _statusEnabled ? '1' : '0',
+        'statusFormat': _statusFormat,
+        'statusRules': _statusRules.text.trim(),
+        'statusTemplate': _statusTemplate.text.trim(),
+        'statusText': _statusText.text.trim(),
+        'statusEntries': _statusEntries
+            .map((e) => '${e.key}\u0000${e.rawValue}')
+            .join('\u0001'),
+        'guided': <String>[
+          _gGender.text,
+          _gAge.text,
+          _gCharacter.text,
+          _gLooks.text,
+          _gKinks.text,
+          _gExtra.text,
+        ].map((s) => s.trim()).join('\u0000'),
+        'advancedMode': _advancedMode ? '1' : '0',
+      };
+
+  static String _worldSignature(_WorldEntryDraft e) => <String>[
+        e.kind.name,
+        e.enabled ? '1' : '0',
+        e.commentController.text.trim(),
+        e.keywordsController.text.trim(),
+        e.orderController.text.trim(),
+        e.probabilityController.text.trim(),
+        e.contentController.text.trim(),
+      ].join('\u0000');
+
+  Map<String, String> _worldSignatures() => <String, String>{
+        for (final e in _worldEntries) e.id: _worldSignature(e),
+      };
+
+  /// 记录「现在这一版就是基准」，之后的变化都相对它计算。
+  void _captureBaseline() {
+    _baseline = _snapshot();
+    _baselineWorld = _worldSignatures();
+  }
+
+  /// 世界书的变化细化到条数，比只说「世界书」有用得多。
+  String? _describeWorldChanges() {
+    final after = _worldSignatures();
+    var added = 0;
+    var removed = 0;
+    var modified = 0;
+    for (final entry in after.entries) {
+      final before = _baselineWorld[entry.key];
+      if (before == null) {
+        added++;
+      } else if (before != entry.value) {
+        modified++;
+      }
+    }
+    for (final id in _baselineWorld.keys) {
+      if (!after.containsKey(id)) removed++;
+    }
+    final parts = <String>[
+      if (added > 0) '新增 $added 条',
+      if (removed > 0) '删除 $removed 条',
+      if (modified > 0) '修改 $modified 条',
+    ];
+    return parts.isEmpty ? null : '世界书（${parts.join('，')}）';
+  }
+
+  /// 列出相对基准发生变化的字段，供「放弃修改」弹窗展示。
+  List<String> _describeChanges() {
+    final now = _snapshot();
+    final changes = <String>[
+      for (final entry in _fieldLabels.entries)
+        if ((_baseline[entry.key] ?? '') != (now[entry.key] ?? ''))
+          entry.value,
+    ];
+    final world = _describeWorldChanges();
+    if (world != null) changes.add(world);
+    return changes;
+  }
+
   CharacterCard _buildCard() {
     final now = nowMs();
     // 基础模式只在「用户真的改过引导字段」时用字段重排人设，否则以原文为准。
@@ -460,10 +581,18 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                 Navigator.of(context).pop();
                 return;
               }
+              // 只问「要放弃吗」用户得自己回想改了啥；把差异一起列出来，
+              // 才能判断是该留下继续写，还是确实可以走。
+              final changes = _describeChanges();
+              final message = changes.isEmpty
+                  ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
+                  : '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
+                      '\n\n本次改动（${changes.length} 项）：\n'
+                      '${changes.map((c) => '· $c').join('\n')}';
               final ok = await showConfirmDialog(
                 context,
                 title: '放弃修改？',
-                message: '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。',
+                message: message,
                 confirmText: '放弃',
                 danger: true,
               );
@@ -630,7 +759,14 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     FocusManager.instance.primaryFocus?.unfocus();
     _draftTimer?.cancel();
     _saveDraft();
-    setState(() => _collapsedSections.addAll(_sectionIds));
+    setState(() {
+      _collapsedSections.addAll(_sectionIds);
+      // 分区收起后世界书条目仍在内存里保持展开状态，再点开分区时
+      // 一屏全是展开的条目。这里一并折叠，才算真正「收起全部」。
+      for (final e in _worldEntries) {
+        e.expanded = false;
+      }
+    });
   }
 
   String _personaSummary() {
@@ -695,7 +831,10 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 滑块点开的小窗口：收起全部
   Widget _buildEdgePanel() {
     final brightness = Theme.of(context).brightness;
-    final expandedCount = _sectionIds.where((id) => _isExpanded(id)).length;
+    // 世界书条目的展开状态也要计入：分区都收起时条目可能仍是展开的，
+    // 若只看分区，按钮会被判成「已全部收起」而点不动。
+    final expandedCount = _sectionIds.where((id) => _isExpanded(id)).length +
+        _worldEntries.where((e) => e.expanded).length;
 
     return IgnorePointer(
       ignoring: !_edgePanelOpen,
@@ -748,7 +887,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                         Text(
                           expandedCount == 0
                               ? '已全部收起'
-                              : '$expandedCount 个分区展开中',
+                              : '$expandedCount 处展开中',
                           style: TextStyle(
                             fontSize: 10,
                             color: GlassPalette.inkFaintOf(brightness),
@@ -2396,6 +2535,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       _draftRestored = false;
     });
     _clearDraft();
+    // 清空表单后基准也归零，否则「新建一张」后立刻退出会报一堆删除项。
+    _captureBaseline();
   }
 
   Future<void> _save() async {
@@ -2417,6 +2558,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       _createdAt = card.createdAt;
       _dirty = false;
       _clearDraft();
+      // 保存成功后重置基准：之后继续编辑时，弹窗只报保存之后的改动。
+      _captureBaseline();
       ref.read(characterListProvider.notifier).refresh();
       if (!mounted) return;
       showToast(context, widget.embedded ? '保存成功，已加入角色卡仓库' : '保存成功');
