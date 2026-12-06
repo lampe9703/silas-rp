@@ -124,6 +124,10 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 只说「有未保存修改」等于让用户自己回想，改了十几个字段时根本想不起来。
   Map<String, String> _baseline = const <String, String>{};
 
+  /// 基线是否已建立。首帧加载完成前 _baseline 是空的，
+  /// 此时不能用「内容与基线不同」来判断未保存，否则一进页面就误报。
+  bool _baselineReady = false;
+
   /// 世界书条目的 id -> 内容指纹，用于区分新增 / 删除 / 修改。
   Map<String, String> _baselineWorld = const <String, String>{};
 
@@ -482,6 +486,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     _baselineWorldBody = <String, String>{
       for (final e in _worldEntries) e.id: _worldBody(e),
     };
+    _baselineReady = true;
   }
 
   static String _worldBody(_WorldEntryDraft e) {
@@ -885,38 +890,41 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: widget.embedded,
-      onPopInvokedWithResult: widget.embedded
-          ? null
-          : (didPop, _) async {
-              if (didPop) return;
-              // 离开页面前先把 debounce 中的草稿立即落盘（<800ms 的尾巴不丢）
-              if (_dirty) {
-                _draftTimer?.cancel();
-                _saveDraft();
-              }
-              if (!_dirty) {
-                Navigator.of(context).pop();
-                return;
-              }
-              // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
-              // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
-              final changes = _describeChanges();
-              final blocks = _buildChangeBlocks();
-              final ok = await showConfirmDialog(
-                context,
-                title: '放弃修改？',
-                message: changes.isEmpty
-                    ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
-                    : '本次改动（${changes.length} 项）',
-                content: changes.isEmpty
-                    ? null
-                    : _buildDiscardContent(changes, blocks),
-                confirmText: '放弃',
-                danger: true,
-              );
-              if (ok && context.mounted) Navigator.of(context).pop();
-            },
+      // 始终拦截返回。以前这里是 canPop: widget.embedded，于是底部导航的
+      // 编辑 Tab 里按返回键会直接放行——用户编辑到一半退出去，什么都没问。
+      // Tab 之间切换不走 Navigator，不会误触发这里。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        // 离开页面前先把 debounce 中的草稿立即落盘（<800ms 的尾巴不丢）
+        if (_dirty) {
+          _draftTimer?.cancel();
+          _saveDraft();
+        }
+        // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
+        // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
+        final changes =
+            _baselineReady ? _describeChanges() : const <String>[];
+        // 双重判断：_dirty 可能因为某个输入路径没接 onChanged 而漏置，
+        // 只要内容和基线不同，就仍然算未保存。
+        if (!_dirty && changes.isEmpty) {
+          Navigator.of(context).pop();
+          return;
+        }
+        final blocks = _buildChangeBlocks();
+        final ok = await showConfirmDialog(
+          context,
+          title: '放弃修改？',
+          message: changes.isEmpty
+              ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
+              : '本次改动（${changes.length} 项）',
+          content:
+              changes.isEmpty ? null : _buildDiscardContent(changes, blocks),
+          confirmText: '放弃',
+          danger: true,
+        );
+        if (ok && context.mounted) Navigator.of(context).pop();
+      },
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: !widget.embedded,
