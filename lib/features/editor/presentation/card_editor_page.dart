@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,7 +15,6 @@ import '../../../core/theme/glass_theme.dart';
 import '../../../core/utils/ids.dart';
 import '../../../core/utils/time_utils.dart';
 import '../../../shared/widgets/app_widgets.dart';
-import '../../settings/domain/settings_models.dart';
 import '../../characters/domain/character_card.dart';
 import '../../characters/domain/world_entry.dart';
 import '../../characters/domain/world_snippet.dart';
@@ -115,8 +113,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
 
   bool _dirty = false;
   bool _saving = false;
-  bool _draftRestored = false;
-  Timer? _draftTimer;
 
   /// 进入页面（或上次保存）时的表单快照。
   ///
@@ -184,7 +180,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
 
   @override
   void dispose() {
-    _draftTimer?.cancel();
     for (final c in [
       _description,
       _personality,
@@ -227,9 +222,9 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         return;
       }
     }
-    _restoreDraft();
-    // 恢复草稿后同样以当前内容为基准：用户看到的这一版就是他这次编辑的起点。
-    _captureBaseline();
+    // 不再恢复上次草稿：除了从角色卡菜单主动「编辑角色卡」，
+    // 每次进来都应当是空白表单。
+    _resetForm();
   }
 
   void _fillFromCard(CharacterCard card) {
@@ -293,146 +288,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     setState(() {});
   }
 
-  void _restoreDraft() {
-    final raw = ref.read(settingsRepositoryProvider).rawSetting(SettingKeys.editorDraft);
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      final name = (map['name'] as String?) ?? '';
-      if (name.trim().isEmpty) return;
-      _editingId = map['id'] as String?;
-      _createdAt = (map['createdAt'] as int?) ?? 0;
-      _avatarPath = map['avatarPath'] as String?;
-      _cardName = name;
-      _cardSummary = (map['summary'] as String?) ?? '';
-      _cardTags = ((map['tags'] as List?) ?? const []).whereType<String>().toList();
-      _description.text = _mergePersona(
-        (map['description'] as String?) ?? '',
-        (map['scenario'] as String?) ?? '',
-        (map['personality'] as String?) ?? '',
-        postHistory: (map['postHistory'] as String?) ?? '',
-      );
-      _personality.text = '';
-      _scenario.text = '';
-      _systemPrompt.text = (map['systemPrompt'] as String?) ?? '';
-      _postHistory.text = '';
-      _mesExample.text = (map['mesExample'] as String?) ?? '';
-      _firstMes.text = (map['firstMes'] as String?) ?? '';
-      _systemPrompt.text = (map['systemPrompt'] as String?) ?? '';
-      _postHistory.text = (map['postHistory'] as String?) ?? '';
-      _fillGuidedFromDescription(_description.text);
-      for (final c in _greetings) {
-        c.dispose();
-      }
-      _greetings
-        ..clear()
-        ..addAll(((map['greetings'] as List?) ?? const [])
-            .whereType<String>()
-            .map((g) => TextEditingController(text: g)));
-      _statusEnabled = (map['statusEnabled'] as bool?) ?? false;
-      _statusFormat = (map['statusFormat'] as String?) ?? statusFormatTemplate;
-      _advancedMode = (map['advancedMode'] as bool?) ?? false;
-      _guidedDirty = (map['guidedDirty'] as bool?) ?? false;
-      _statusRules.text = (map['statusRules'] as String?) ?? '';
-      _statusTemplate.text = (map['statusTemplate'] as String?) ?? '';
-      _statusText.text = (map['statusText'] as String?) ?? '';
-      for (final e in _statusEntries) {
-        e.dispose();
-      }
-      _statusEntries.clear();
-      final initial = map['statusInitial'];
-      if (initial is Map) {
-        initial.forEach((k, v) {
-          _statusEntries.add(
-            _StatusEntry(key: k.toString(), value: v.toString()),
-          );
-        });
-      }
-      for (final e in _worldEntries) {
-        e.dispose();
-      }
-      _worldEntries.clear();
-      final world = map['worldBook'];
-      if (world is List) {
-        for (final item in world) {
-          if (item is Map) {
-            _worldEntries.add(
-              _WorldEntryDraft.fromEntry(
-                WorldEntry.fromJson(Map<String, dynamic>.from(item)),
-              ),
-            );
-          }
-        }
-      }
-      final guided = map['guided'];
-      if (guided is Map) {
-        _gGender.text = (guided['gender'] as String?) ?? '';
-        _gAge.text = (guided['age'] as String?) ?? '';
-        _gCharacter.text = (guided['character'] as String?) ?? '';
-        _gLooks.text = (guided['looks'] as String?) ?? '';
-        _gKinks.text = (guided['kinks'] as String?) ?? '';
-        _gExtra.text = (guided['extra'] as String?) ?? '';
-      }
-      _draftRestored = true;
-      setState(() {});
-    } catch (_) {
-      // 草稿损坏时直接忽略
-    }
-  }
-
   void _scheduleDraftSave() {
     _dirty = true;
-    _draftTimer?.cancel();
-    _draftTimer = Timer(const Duration(milliseconds: 800), _saveDraft);
-  }
-
-  void _saveDraft() {
-    final map = <String, dynamic>{
-      'id': _editingId,
-      'createdAt': _createdAt,
-      'avatarPath': _avatarPath,
-      'name': _cardName,
-      'summary': _cardSummary,
-      'tags': _cardTags,
-      'description': _description.text,
-      'personality': _personality.text,
-      'scenario': _scenario.text,
-      'mesExample': _mesExample.text,
-      'firstMes': _firstMes.text,
-      'systemPrompt': _systemPrompt.text,
-      'postHistory': _postHistory.text,
-      'greetings': _greetings.map((c) => c.text).toList(),
-      'statusEnabled': _statusEnabled,
-      'statusFormat': _statusFormat,
-      'advancedMode': _advancedMode,
-      'guidedDirty': _guidedDirty,
-      'statusRules': _statusRules.text,
-      'statusTemplate': _statusTemplate.text,
-      'statusText': _statusText.text,
-      'statusInitial': <String, String>{
-        for (final e in _statusEntries)
-          if (e.key.isNotEmpty) e.key: e.rawValue,
-      },
-      'guided': <String, String>{
-        'gender': _gGender.text,
-        'age': _gAge.text,
-        'character': _gCharacter.text,
-        'looks': _gLooks.text,
-        'kinks': _gKinks.text,
-        'extra': _gExtra.text,
-      },
-      'worldBook': _worldEntries
-          .map((e) => e.toEntry().toJson())
-          .toList(),
-    };
-    ref
-        .read(settingsRepositoryProvider)
-        .setRaw(SettingKeys.editorDraft, jsonEncode(map));
-  }
-
-  void _clearDraft() {
-    _draftTimer?.cancel();
-    ref.read(settingsRepositoryProvider).removeRaw(SettingKeys.editorDraft);
   }
 
   /// 当前表单的扁平快照。只用于比较，不做持久化。
@@ -753,7 +610,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     var hidden = 0;
     final children = <Widget>[
       const Text(
-        '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。',
+        '当前编辑内容尚未保存，离开后将丢失。',
         style: TextStyle(fontSize: 13, height: 1.5),
       ),
       const SizedBox(height: 12),
@@ -887,6 +744,19 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     );
   }
 
+  /// 离开编辑页。
+  ///
+  /// 底部 Tab 场景下编辑页就是根路由，`Navigator.pop` 会把整个 App 弹成
+  /// 一张只剩背景的空白页（用户看到的就是「卡死」）。所以 Tab 里不 pop，
+  /// 而是清空表单留在原地；只有全屏编辑页才真正返回上一页。
+  void _leaveEditor() {
+    if (widget.embedded) {
+      _resetForm();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -896,11 +766,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        // 离开页面前先把 debounce 中的草稿立即落盘（<800ms 的尾巴不丢）
-        if (_dirty) {
-          _draftTimer?.cancel();
-          _saveDraft();
-        }
         // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
         // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
         final changes =
@@ -908,7 +773,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         // 双重判断：_dirty 可能因为某个输入路径没接 onChanged 而漏置，
         // 只要内容和基线不同，就仍然算未保存。
         if (!_dirty && changes.isEmpty) {
-          Navigator.of(context).pop();
+          _leaveEditor();
           return;
         }
         final blocks = _buildChangeBlocks();
@@ -916,14 +781,14 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
           context,
           title: '放弃修改？',
           message: changes.isEmpty
-              ? '当前编辑内容尚未保存。草稿已自动保留，下次进入可继续编辑。'
+              ? '当前编辑内容尚未保存，离开后将丢失。'
               : '本次改动（${changes.length} 项）',
           content:
               changes.isEmpty ? null : _buildDiscardContent(changes, blocks),
           confirmText: '放弃',
           danger: true,
         );
-        if (ok && context.mounted) Navigator.of(context).pop();
+        if (ok && context.mounted) _leaveEditor();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -954,45 +819,18 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
             const SizedBox(width: 4),
           ],
         ),
-        // 点击任意空白处：收起键盘并立即落盘草稿（=保存）。
-        // 再点击原输入框可重新唤起键盘继续编辑；内容一直在 controller 里。
+        // 点击任意空白处：收起键盘。内容仍在 controller 里，
+        // 再点原输入框即可继续编辑。
         body: Stack(
           children: <Widget>[
             GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            if (_dirty && (_draftTimer?.isActive ?? false)) {
-              _draftTimer?.cancel();
-              _saveDraft();
-            }
           },
           child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
           children: [
-            if (_draftRestored)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.restore_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '已恢复上次未保存的草稿',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             _buildHeader(),
             const SizedBox(height: 12),
             _buildModeToggle(),
@@ -1071,11 +909,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 点击某个分区的点选栏：展开 / 收起该分区
   void _toggleSection(String id) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (_isExpanded(id)) {
-      // 收起前先把草稿落盘，避免长文本丢掉最后一段
-      _draftTimer?.cancel();
-      _saveDraft();
-    }
     setState(() {
       if (!_collapsedSections.remove(id)) _collapsedSections.add(id);
     });
@@ -1084,8 +917,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 悬浮按钮：只负责收起（不负责展开，展开交给各分区的点选栏）
   void _collapseAllSections() {
     FocusManager.instance.primaryFocus?.unfocus();
-    _draftTimer?.cancel();
-    _saveDraft();
     setState(() {
       _collapsedSections.addAll(_sectionIds);
       // 分区收起后世界书条目仍在内存里保持展开状态，再点开分区时
@@ -2859,9 +2690,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       _source = 'manual';
       _guidedDirty = false;
       _dirty = false;
-      _draftRestored = false;
     });
-    _clearDraft();
     // 清空表单后基准也归零，否则「新建一张」后立刻退出会报一堆删除项。
     _captureBaseline();
   }
@@ -2884,7 +2713,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       _editingId = card.id;
       _createdAt = card.createdAt;
       _dirty = false;
-      _clearDraft();
       // 保存成功后重置基准：之后继续编辑时，弹窗只报保存之后的改动。
       _captureBaseline();
       ref.read(characterListProvider.notifier).refresh();
