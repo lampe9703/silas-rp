@@ -390,14 +390,15 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     return changes;
   }
 
-  /// 单行最多展示的字符数。弹窗宽度有限，整段人设铺开会把界面撑爆，
-  /// 这里只保留「变化的那一段」。
-  static const int _diffLineMaxChars = 40;
-
   /// 行级 diff（LCS）。只关心哪些行被删、哪些行被加。
   static List<_DiffLine> _lineDiff(String before, String after) {
-    final a = before.isEmpty ? const <String>[] : before.split('\n');
-    final b = after.isEmpty ? const <String>[] : after.split('\n');
+    // 统一换行符，避免 Windows 的 \r 残留导致整行都被当成改动
+    String normalize(String s) => s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final a = before.isEmpty
+        ? const <String>[]
+        : normalize(before).split('\n');
+    final b =
+        after.isEmpty ? const <String>[] : normalize(after).split('\n');
     // 行数过多时 LCS 的 O(n·m) 会明显卡顿，退化成整块替换即可。
     if (a.length > 300 || b.length > 300) {
       return <_DiffLine>[
@@ -444,50 +445,11 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     return out;
   }
 
-  static String _clipText(String text) {
-    final runes = text.runes.toList();
-    if (runes.length <= _diffLineMaxChars) return text;
-    return '${String.fromCharCodes(runes.take(_diffLineMaxChars))}…';
-  }
-
-  /// 单行对单行的长文本改动：剥掉公共前后缀，只留中间真正变化的部分，
-  /// 这样「在三千字人设末尾加了一句」不会把整段都渲染出来。
-  static List<String> _clipPair(String before, String after) {
-    if (before.runes.length <= _diffLineMaxChars &&
-        after.runes.length <= _diffLineMaxChars) {
-      return <String>[before, after];
-    }
-    final a = before.runes.toList();
-    final b = after.runes.toList();
-    final minLen = a.length < b.length ? a.length : b.length;
-    var p = 0;
-    while (p < minLen && a[p] == b[p]) {
-      p++;
-    }
-    var s = 0;
-    while (s < minLen - p && a[a.length - 1 - s] == b[b.length - 1 - s]) {
-      s++;
-    }
-    String cut(List<int> src) {
-      final end = src.length - s;
-      final mid = src.sublist(p, end < p ? p : end);
-      final buf = StringBuffer();
-      if (p > 0) buf.write('…');
-      if (mid.length <= _diffLineMaxChars) {
-        buf.write(String.fromCharCodes(mid));
-      } else {
-        buf
-          ..write(String.fromCharCodes(mid.take(_diffLineMaxChars)))
-          ..write('…');
-      }
-      if (s > 0) buf.write('…');
-      return buf.toString();
-    }
-
-    return <String>[cut(a), cut(b)];
-  }
-
   /// 把各字段的差异整理成「字段 + 删行 + 增行」的块，供弹窗按 diff 样式渲染。
+  ///
+  /// 以换行符为唯一分隔单位：被删/新增的行原样完整展示，不再做字符级截断。
+  /// （之前按字符剥公共前后缀，一行长人设会被切成「…事件，…」这种碎片，
+  /// 反而看不出改了什么。）
   List<_ChangeBlock> _buildChangeBlocks() {
     final now = _snapshot();
     final blocks = <_ChangeBlock>[];
@@ -517,21 +479,12 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
             added: const <String>['（空白格式有调整）'],
           ),
         );
-      } else if (removed.length == 1 && added.length == 1) {
-        final pair = _clipPair(removed.first, added.first);
-        blocks.add(
-          _ChangeBlock(
-            label: entry.value,
-            removed: <String>[pair[0]],
-            added: <String>[pair[1]],
-          ),
-        );
       } else {
         blocks.add(
           _ChangeBlock(
             label: entry.value,
-            removed: removed.map(_clipText).toList(),
-            added: added.map(_clipText).toList(),
+            removed: removed,
+            added: added,
           ),
         );
       }
@@ -570,11 +523,11 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
           label: '世界书 · $title',
           removed: <String>[
             for (final l in lines)
-              if (!l.added) _clipText(l.text),
+              if (!l.added) l.text,
           ],
           added: <String>[
             for (final l in lines)
-              if (l.added) _clipText(l.text),
+              if (l.added) l.text,
           ],
         ),
       );
@@ -604,8 +557,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     final addFg = isDark ? const Color(0xFFA6E3A1) : const Color(0xFF1A7F37);
     final faint = GlassPalette.inkFaintOf(brightness);
 
-    // 再长就没人看了：最多 10 行增删，其余折叠成一句提示。
-    const maxRows = 10;
+    // 行数很多时也没必要把弹窗撑到几十屏，超出部分折叠成一句提示。
+    const maxRows = 40;
     var shown = 0;
     var hidden = 0;
     final children = <Widget>[
@@ -630,8 +583,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
           ),
           child: Text(
             '$sign $text',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            // 整行完整展示：以换行符为界，不再截断字符
             style: TextStyle(
               fontSize: 11,
               height: 1.35,
@@ -760,11 +712,13 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      // 始终拦截返回。以前这里是 canPop: widget.embedded，于是底部导航的
-      // 编辑 Tab 里按返回键会直接放行——用户编辑到一半退出去，什么都没问。
-      // Tab 之间切换不走 Navigator，不会误触发这里。
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
+      // Tab 模式不拦截：返回键交给 HomeShell 处理（先切回角色卡仓库，
+      // 再按才退出）。Tab 之间切换不销毁页面，未保存内容仍在，无需确认。
+      // 只有从角色卡菜单进来的全屏编辑页才拦截并提示。
+      canPop: widget.embedded,
+      onPopInvokedWithResult: widget.embedded
+          ? null
+          : (didPop, _) async {
         if (didPop) return;
         // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
         // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。

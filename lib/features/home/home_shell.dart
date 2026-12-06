@@ -80,81 +80,88 @@ class _HomeShellState extends ConsumerState<HomeShell>
     // 搜索是角色卡仓库的入口，别的 tab 不显示，避免误导
     final showSearch = _current == AppTab.characters;
 
-    return Scaffold(
-      extendBody: true,
-      // 关键：键盘弹出时**不要**把整个 body（含底部导航）顶到输入法上方。
-      // 各 Tab 页面自己的 Scaffold 会正确处理键盘 insets，让内容滚到
-      // 输入法上方；导航胶囊留在屏幕底部（被键盘盖住）——「仅出现输入法」。
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: <Widget>[
-          FadeTransition(
-            opacity: CurvedAnimation(
-              parent: _contentFade,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
+    return PopScope(
+      // 系统返回：不在角色卡仓库时先切回仓库，在仓库时再按才退出 App。
+      // 之前各 Tab 页自己拦返回，导致这一步被吃掉，停在原页面没反应。
+      canPop: _current == AppTab.characters,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _selectTab(AppTab.characters);
+      },
+      child: Scaffold(
+        extendBody: true,
+        // 关键：键盘弹出时**不要**把整个 body（含底部导航）顶到输入法上方。
+        // 各 Tab 页面自己的 Scaffold 会正确处理键盘 insets，让内容滚到
+        // 输入法上方；导航胶囊留在屏幕底部（被键盘盖住）——「仅出现输入法」。
+        resizeToAvoidBottomInset: false,
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: <Widget>[
+            FadeTransition(
+              opacity: CurvedAnimation(
+                parent: _contentFade,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              ),
+              child: IndexedStack(index: index, children: _pages),
             ),
-            child: IndexedStack(index: index, children: _pages),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  // 搜索入口：右下角悬浮胶囊（参考旧版「编写角色卡」框的位置），
-                  // 处于导航胶囊上方；离开角色卡仓库时滑落淡出，回来时上浮淡入
-                  IgnorePointer(
-                    ignoring: !showSearch,
-                    child: AnimatedSlide(
-                      offset: showSearch
-                          ? Offset.zero
-                          : const Offset(0, 0.6),
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: AnimatedOpacity(
-                        opacity: showSearch ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    // 搜索入口：右下角悬浮胶囊（参考旧版「编写角色卡」框的位置），
+                    // 处于导航胶囊上方；离开角色卡仓库时滑落淡出，回来时上浮淡入
+                    IgnorePointer(
+                      ignoring: !showSearch,
+                      child: AnimatedSlide(
+                        offset: showSearch ? Offset.zero : const Offset(0, 0.6),
+                        duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.only(right: 4, bottom: 12),
-                            child: GlassPillButton(
-                              icon: Icons.search_rounded,
-                              label: '搜索',
-                              width: GlassPillButton.sharedWidth,
-                              tooltip: '搜索角色卡',
-                              onTap: _openSearch,
+                        child: AnimatedOpacity(
+                          opacity: showSearch ? 1 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.only(right: 4, bottom: 12),
+                              child: GlassPillButton(
+                                icon: Icons.search_rounded,
+                                label: '搜索',
+                                width: GlassPillButton.sharedWidth,
+                                tooltip: '搜索角色卡',
+                                onTap: _openSearch,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  GlassNavBar(
-                    currentIndex: order.indexOf(_current),
-                    onSelected: (i) => _selectTab(order[i]),
-                    items: <GlassNavItem>[
-                      for (final tab in order)
-                        GlassNavItem(
-                          label: tab.label,
-                          icon: tab.icon,
-                          activeIcon: tab.activeIcon,
-                        ),
-                    ],
-                  ),
-                ],
+                    GlassNavBar(
+                      currentIndex: order.indexOf(_current),
+                      onSelected: (i) => _selectTab(order[i]),
+                      items: <GlassNavItem>[
+                        for (final tab in order)
+                          GlassNavItem(
+                            label: tab.label,
+                            icon: tab.icon,
+                            activeIcon: tab.activeIcon,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
