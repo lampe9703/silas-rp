@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 14;
+const int kSchemaVersion = 15;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,14 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v15：单张卡可以选择不启用「主角设定」。
+///
+/// 有些卡自带「用户」这个角色的设定，套上全局姓名反而打架；
+/// 默认 1（启用），按卡关掉即可。
+const List<String> kSchemaV15 = <String>[
+  'ALTER TABLE card_generation ADD COLUMN use_player_profile INTEGER NOT NULL DEFAULT 1',
 ];
 
 /// v9：收藏功能整体下线，顺手把 is_favorite 列删掉。

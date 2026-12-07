@@ -97,9 +97,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
       if (key.isEmpty && _existing != null) {
         key = await _repo.apiKey(_existing!);
       }
-      final models = await ref
-          .read(openAiClientProvider)
-          .fetchModels(_buildConfig(), key);
+      final models =
+          await ref.read(openAiClientProvider).fetchModels(_buildConfig(), key);
       if (!mounted) return;
       if (models.isEmpty) {
         showToast(context, '接口没有返回模型列表');
@@ -123,7 +122,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     }
   }
 
-  Future<void> _save() async {    if (_baseUrl.text.trim().isEmpty) {
+  Future<void> _save() async {
+    if (_baseUrl.text.trim().isEmpty) {
       showToast(context, '请填写 Base URL');
       return;
     }
@@ -172,7 +172,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     final ok = await showConfirmDialog(
       context,
       title: '删除 API 配置',
-      message: '「${config.name.isEmpty ? config.model : config.name}」及其保存的 Key 都会被删除。',
+      message:
+          '「${config.name.isEmpty ? config.model : config.name}」及其保存的 Key 都会被删除。',
       confirmText: '删除',
       danger: true,
     );
@@ -235,9 +236,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             enableSuggestions: false,
             autocorrect: false,
             decoration: InputDecoration(
-              hintText: isNew
-                  ? 'sk-...（本地服务可不填）'
-                  : '留空表示不修改已保存的 Key',
+              hintText: isNew ? 'sk-...（本地服务可不填）' : '留空表示不修改已保存的 Key',
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscure

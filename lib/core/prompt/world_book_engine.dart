@@ -72,7 +72,8 @@ class WorldBookEngine {
     int tail = 8,
   }) {
     final parts = <String>[
-      ...recentLines.skip(recentLines.length > tail ? recentLines.length - tail : 0),
+      ...recentLines
+          .skip(recentLines.length > tail ? recentLines.length - tail : 0),
       userInput,
     ];
     final hint = statusState.values.map((v) => '$v').join(' ');

@@ -101,5 +101,4 @@ class SessionTagDao {
   void deleteTag(String tagId) {
     _db.execute('DELETE FROM session_tags WHERE id = ?', [tagId]);
   }
-
 }

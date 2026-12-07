@@ -150,9 +150,7 @@ class _SessionTagPickerSheetState
                     subtitle: Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        tag.useCount == 0
-                            ? '未使用'
-                            : '已贴在 ${tag.useCount} 个会话',
+                        tag.useCount == 0 ? '未使用' : '已贴在 ${tag.useCount} 个会话',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,
@@ -227,9 +225,7 @@ class _SessionTagPickerSheetState
                 backgroundColor: scheme.primary,
               ),
               child: Text(
-                _selected.isEmpty
-                    ? '选择或新建标签'
-                    : '添加 ${_selected.length} 个标签',
+                _selected.isEmpty ? '选择或新建标签' : '添加 ${_selected.length} 个标签',
               ),
             ),
           ),

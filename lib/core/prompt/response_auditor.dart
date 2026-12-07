@@ -175,7 +175,8 @@ class ResponseAuditor {
     RegExp(r'涉及(到)?(不适当|不当|敏感|违规)'),
     RegExp(r'(不符合|违反)(内容|社区|安全)(政策|准则|规范)'),
     RegExp(r'建议(你|您)(换个|调整|修改)(话题|方向|内容)'),
-    RegExp(r'as an ai|i (can ?not|can\x27t|am unable to)', caseSensitive: false),
+    RegExp(r'as an ai|i (can ?not|can\x27t|am unable to)',
+        caseSensitive: false),
   ];
 
   /// 只保留汉字、字母、数字，用于关键词匹配。

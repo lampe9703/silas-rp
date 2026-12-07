@@ -260,8 +260,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     }
     _greetings
       ..clear()
-      ..addAll(card.alternateGreetings
-          .map((g) => TextEditingController(text: g)));
+      ..addAll(
+          card.alternateGreetings.map((g) => TextEditingController(text: g)));
 
     _statusEnabled = card.statusEnabled;
     _statusFormat = card.statusFormat;
@@ -382,8 +382,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     final now = _snapshot();
     final changes = <String>[
       for (final entry in _fieldLabels.entries)
-        if ((_baseline[entry.key] ?? '') != (now[entry.key] ?? ''))
-          entry.value,
+        if ((_baseline[entry.key] ?? '') != (now[entry.key] ?? '')) entry.value,
     ];
     final world = _describeWorldChanges();
     if (world != null) changes.add(world);
@@ -393,12 +392,10 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 行级 diff（LCS）。只关心哪些行被删、哪些行被加。
   static List<_DiffLine> _lineDiff(String before, String after) {
     // 统一换行符，避免 Windows 的 \r 残留导致整行都被当成改动
-    String normalize(String s) => s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    final a = before.isEmpty
-        ? const <String>[]
-        : normalize(before).split('\n');
-    final b =
-        after.isEmpty ? const <String>[] : normalize(after).split('\n');
+    String normalize(String s) =>
+        s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final a = before.isEmpty ? const <String>[] : normalize(before).split('\n');
+    final b = after.isEmpty ? const <String>[] : normalize(after).split('\n');
     // 行数过多时 LCS 的 O(n·m) 会明显卡顿，退化成整块替换即可。
     if (a.length > 300 || b.length > 300) {
       return <_DiffLine>[
@@ -691,7 +688,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       statusFormat: _advancedMode ? statusFormatTemplate : _statusFormat,
       worldBook: _worldEntries
           .map((e) => e.toEntry())
-          .where((e) => e.comment.trim().isNotEmpty || e.content.trim().isNotEmpty)
+          .where(
+              (e) => e.comment.trim().isNotEmpty || e.content.trim().isNotEmpty)
           .toList(),
     );
   }
@@ -719,31 +717,39 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       onPopInvokedWithResult: widget.embedded
           ? null
           : (didPop, _) async {
-        if (didPop) return;
-        // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
-        // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
-        final changes =
-            _baselineReady ? _describeChanges() : const <String>[];
-        // 双重判断：_dirty 可能因为某个输入路径没接 onChanged 而漏置，
-        // 只要内容和基线不同，就仍然算未保存。
-        if (!_dirty && changes.isEmpty) {
-          _leaveEditor();
-          return;
-        }
-        final blocks = _buildChangeBlocks();
-        final ok = await showConfirmDialog(
-          context,
-          title: '放弃修改？',
-          message: changes.isEmpty
-              ? '当前编辑内容尚未保存，离开后将丢失。'
-              : '本次改动（${changes.length} 项）',
-          content:
-              changes.isEmpty ? null : _buildDiscardContent(changes, blocks),
-          confirmText: '放弃',
-          danger: true,
-        );
-        if (ok && context.mounted) _leaveEditor();
-      },
+              if (didPop) return;
+              // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
+              // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
+              final changes =
+                  _baselineReady ? _describeChanges() : const <String>[];
+              // 只认「内容和基线不同」这一个判据。
+              //
+              // 以前是 `!_dirty && changes.isEmpty`，等于只要 _dirty 被置上就一定拦。
+              // 但 _dirty 会被输入法的 composing 事件、控件重建时的程序化回填误置，
+              // 于是出现「只点了一下输入框、什么都没改，退出却弹未保存」。
+              // 快照对比才是准的：真改了内容一定进 changes，没改就一定为空。
+              // _dirty 只在基线还没建立时兜底（那时无法比较）。
+              final contentChanged = changes.isNotEmpty;
+              final untrackedChange = !_baselineReady && _dirty;
+              if (!contentChanged && !untrackedChange) {
+                _leaveEditor();
+                return;
+              }
+              final blocks = _buildChangeBlocks();
+              final ok = await showConfirmDialog(
+                context,
+                title: '放弃修改？',
+                message: changes.isEmpty
+                    ? '当前编辑内容尚未保存，离开后将丢失。'
+                    : '本次改动（${changes.length} 项）',
+                content: changes.isEmpty
+                    ? null
+                    : _buildDiscardContent(changes, blocks),
+                confirmText: '放弃',
+                danger: true,
+              );
+              if (ok && context.mounted) _leaveEditor();
+            },
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: !widget.embedded,
@@ -778,60 +784,60 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         body: Stack(
           children: <Widget>[
             GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-          },
-          child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 12),
-            _buildModeToggle(),
-            const SizedBox(height: 16),
-            _section(
-              id: 'persona',
-              title: '人设',
-              summary: _personaSummary(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: _advancedMode
-                    ? _buildAdvancedPersona()
-                    : _buildGuidedPersona(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            _section(
-              id: 'example',
-              title: '对话示例',
-              summary: _mesExample.text.trim().isEmpty
-                  ? '未填写'
-                  : '${_mesExample.text.runes.length} 字',
-              child: _field('示例对话 (mes_example)', _mesExample,
-                  hint: '<START>\n{{char}}: …\n{{user}}: …', minLines: 7),
-            ),
-            const SizedBox(height: 16),
-            _section(
-              id: 'greeting',
-              title: '开场白',
-              summary: _greetingSummary(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _field('主开场白 (first_mes)', _firstMes,
-                      hint: '对话开始时角色的第一句话', minLines: 5),
-                  _buildGreetingsEditor(),
+              behavior: HitTestBehavior.translucent,
+              onTap: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+              },
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 150),
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: 12),
+                  _buildModeToggle(),
+                  const SizedBox(height: 16),
+                  _section(
+                    id: 'persona',
+                    title: '人设',
+                    summary: _personaSummary(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: _advancedMode
+                          ? _buildAdvancedPersona()
+                          : _buildGuidedPersona(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _section(
+                    id: 'example',
+                    title: '对话示例',
+                    summary: _mesExample.text.trim().isEmpty
+                        ? '未填写'
+                        : '${_mesExample.text.runes.length} 字',
+                    child: _field('示例对话 (mes_example)', _mesExample,
+                        hint: '<START>\n{{char}}: …\n{{user}}: …', minLines: 7),
+                  ),
+                  const SizedBox(height: 16),
+                  _section(
+                    id: 'greeting',
+                    title: '开场白',
+                    summary: _greetingSummary(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _field('主开场白 (first_mes)', _firstMes,
+                            hint: '对话开始时角色的第一句话', minLines: 5),
+                        _buildGreetingsEditor(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_advancedMode) ...<Widget>[
+                    _buildStatusSection(),
+                    const SizedBox(height: 16),
+                    _buildWorldBookSection(),
+                  ],
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            if (_advancedMode) ...<Widget>[
-              _buildStatusSection(),
-              const SizedBox(height: 16),
-              _buildWorldBookSection(),
-            ],
-          ],
-          ),
             ),
             // 右侧边缘滑块：点开一个小窗口，收起动作放在窗口里。
             // 不再用悬浮按钮——它会盖住分区点选栏。
@@ -929,9 +935,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
             ],
           ),
           child: Icon(
-            _edgePanelOpen
-                ? Icons.close_rounded
-                : Icons.unfold_less_rounded,
+            _edgePanelOpen ? Icons.close_rounded : Icons.unfold_less_rounded,
             size: 19,
             color: accent,
           ),
@@ -997,9 +1001,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          expandedCount == 0
-                              ? '已全部收起'
-                              : '$expandedCount 处展开中',
+                          expandedCount == 0 ? '已全部收起' : '$expandedCount 处展开中',
                           style: TextStyle(
                             fontSize: 10,
                             color: GlassPalette.inkFaintOf(brightness),
@@ -1035,7 +1037,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         borderRadius: BorderRadius.circular(12),
         onTap: () => _toggleSection(id),
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: flat ? 2 : 12, vertical: 10),
+          padding:
+              EdgeInsets.symmetric(horizontal: flat ? 2 : 12, vertical: 10),
           decoration: flat
               ? null
               : BoxDecoration(
@@ -1190,7 +1193,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                       selected: !textMode,
                       onTap: () {
                         setState(() {
-                          final parsed = StatusParser.parseLines(_statusText.text);
+                          final parsed =
+                              StatusParser.parseLines(_statusText.text);
                           _statusFormat = statusFormatJson;
                           if (parsed != null && parsed.isNotEmpty) {
                             for (final e in _statusEntries) {
@@ -1397,7 +1401,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     };
   }
 
-
   Widget _buildStatusPreview(Brightness brightness) {
     final values = _currentStatusValues();
     if (values.isEmpty) {
@@ -1442,11 +1445,14 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           color: selected
-              ? scheme.primary.withOpacity(brightness == Brightness.dark ? 0.22 : 0.12)
+              ? scheme.primary
+                  .withOpacity(brightness == Brightness.dark ? 0.22 : 0.12)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? scheme.primary.withOpacity(0.5) : GlassPalette.hairline(brightness),
+            color: selected
+                ? scheme.primary.withOpacity(0.5)
+                : GlassPalette.hairline(brightness),
           ),
         ),
         child: Column(
@@ -1457,7 +1463,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: selected ? scheme.primary : GlassPalette.inkOf(brightness),
+                color:
+                    selected ? scheme.primary : GlassPalette.inkOf(brightness),
               ),
             ),
             const SizedBox(height: 2),
@@ -1501,8 +1508,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                 multiline: true),
             _guidedRow('外貌', _gLooks, '身高167cm，淡粉色长发，常穿校服', scheme,
                 multiline: true),
-            _guidedRow('癖好', _gKinks, '喜欢被摸头发、怕痒', scheme,
-                multiline: true),
+            _guidedRow('癖好', _gKinks, '喜欢被摸头发、怕痒', scheme, multiline: true),
             _guidedRow(
               '补充',
               _gExtra,
@@ -1601,31 +1607,31 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
               ),
             ),
             const SizedBox(height: 4),
-              Text(
-                '角色是谁、世界长什么样、希望怎么演，都写在这里：身份、年龄、外貌、性格、经历、'
-                '说话方式、周围的人与关系、人称与格式、回复长度、禁忌。',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  height: 1.5,
-                  color: accentFaintOf(context),
-                ),
+            Text(
+              '角色是谁、世界长什么样、希望怎么演，都写在这里：身份、年龄、外貌、性格、经历、'
+              '说话方式、周围的人与关系、人称与格式、回复长度、禁忌。',
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.5,
+                color: accentFaintOf(context),
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _description,
-                // 两个都要：maxLines=null 让框随内容长高（不产生内部滚动区），
-                // scrollPhysics=Never 保证 EditableText 内部的 Scrollable 永远不抢纵向拖动。
-                // 只设 maxLines 时，一旦聚焦/键盘弹出使可视区变矮，内部滚动仍会接管手势，
-                // 表现就是「手指落在输入框里滑不动，落在外面能滑」。
-                minLines: 14,
-                maxLines: null,
-                scrollPhysics: const NeverScrollableScrollPhysics(),
-                onChanged: (_) => _scheduleDraftSave(),
-                style: const TextStyle(fontSize: 14, height: 1.6),
-                decoration: const InputDecoration(
-                  hintText: '在这里写下这个角色的一切……',
-                ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _description,
+              // 两个都要：maxLines=null 让框随内容长高（不产生内部滚动区），
+              // scrollPhysics=Never 保证 EditableText 内部的 Scrollable 永远不抢纵向拖动。
+              // 只设 maxLines 时，一旦聚焦/键盘弹出使可视区变矮，内部滚动仍会接管手势，
+              // 表现就是「手指落在输入框里滑不动，落在外面能滑」。
+              minLines: 14,
+              maxLines: null,
+              scrollPhysics: const NeverScrollableScrollPhysics(),
+              onChanged: (_) => _scheduleDraftSave(),
+              style: const TextStyle(fontSize: 14, height: 1.6),
+              decoration: const InputDecoration(
+                hintText: '在这里写下这个角色的一切……',
               ),
+            ),
           ],
         ),
       ),
@@ -1739,7 +1745,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
             padding: const EdgeInsets.symmetric(vertical: 9),
             decoration: BoxDecoration(
               color: active
-                  ? scheme.primary.withOpacity(brightness == Brightness.dark ? 0.26 : 0.16)
+                  ? scheme.primary
+                      .withOpacity(brightness == Brightness.dark ? 0.26 : 0.16)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
             ),
@@ -1866,6 +1873,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       ),
     );
   }
+
   /// 从这张角色卡里删除一个世界书条目（二次确认，保存后不可恢复）
   Future<void> _deleteWorldEntry(int index) async {
     if (index < 0 || index >= _worldEntries.length) return;
@@ -1901,10 +1909,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
         return;
       }
       final base = WorldSnippet.fromEntry(entry.toEntry());
-      final sameTitle = dao
-          .list()
-          .where((s) => s.title.trim() == base.title.trim())
-          .toList();
+      final sameTitle =
+          dao.list().where((s) => s.title.trim() == base.title.trim()).toList();
 
       if (sameTitle.isEmpty) {
         dao.save(base);
@@ -1949,9 +1955,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
 
     for (final snippet in selection.snippets) {
       final title = snippet.title.trim();
-      final kind = selection.forceConstant
-          ? WorldEntryKind.constant
-          : snippet.kind;
+      final kind =
+          selection.forceConstant ? WorldEntryKind.constant : snippet.kind;
       final index = _worldEntries.indexWhere(
         (e) => e.commentController.text.trim() == title,
       );
@@ -2220,7 +2225,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     );
   }
 
-
   /// 世界书条目里的「顺序 / 概率」小输入框。
   ///
   /// 尺寸与 3123（用 labelText 的原版）严格对齐，只做平移，不缩放：
@@ -2376,7 +2380,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
             padding: const EdgeInsets.only(left: 2, bottom: 6),
             child: Text(
               label,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              style:
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
             ),
           ),
           TextField(
@@ -2485,7 +2490,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                     });
                     _scheduleDraftSave();
                   },
-                  icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+                  icon:
+                      const Icon(Icons.remove_circle_outline_rounded, size: 20),
                 ),
               ],
             ),
@@ -2535,8 +2541,7 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     final previewMaxReply = cardGen?.maxReplyLength ?? settings.maxReplyLength;
     // 预览要等于实际请求：扫描文本同样带上状态栏的值，
     // 否则「人格 / 阶段」条目在预览里不出现，和真实发送的内容对不上。
-    final statusHint =
-        card.statusInitial.values.map((v) => '$v').join(' ');
+    final statusHint = card.statusInitial.values.map((v) => '$v').join(' ');
     final world = const WorldBookEngine().activate(
       entries: card.worldBook,
       recentText: WorldBookEngine.scanText(
@@ -2565,6 +2570,8 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       nsfwEnabled: settings.nsfwEnabled,
       maxReplyLength: previewMaxReply,
       narrativeMode: previewMode,
+      userName: settings.userName,
+      userNote: settings.userNote,
     );
     if (!mounted) return;
     await showDialog<void>(
@@ -2753,8 +2760,9 @@ class _WorldEntryDraft {
         comment: commentController.text.trim(),
         keywords: keywordsController.text.trim(),
         insertionOrder: int.tryParse(orderController.text.trim()) ?? 100,
-        probability:
-            (int.tryParse(probabilityController.text.trim()) ?? 100).clamp(0, 100).toInt(),
+        probability: (int.tryParse(probabilityController.text.trim()) ?? 100)
+            .clamp(0, 100)
+            .toInt(),
         content: contentController.text.trim(),
       );
 

@@ -65,7 +65,8 @@ class _CharacterLibraryPageState extends ConsumerState<CharacterLibraryPage> {
             onPressed: () => ref
                 .read(appSettingsProvider.notifier)
                 .setLibraryViewMode(isGrid ? 'list' : 'grid'),
-            icon: Icon(isGrid ? Icons.view_list_rounded : Icons.grid_view_rounded),
+            icon: Icon(
+                isGrid ? Icons.view_list_rounded : Icons.grid_view_rounded),
           ),
           PopupMenuButton<CardSort>(
             tooltip: '排序',
@@ -127,7 +128,8 @@ class _CharacterLibraryPageState extends ConsumerState<CharacterLibraryPage> {
   Widget _buildBody(CharacterListState state, bool isGrid) {
     if (state.items.isEmpty) {
       return EmptyState(
-        icon: state.isFiltering ? Icons.search_off_rounded : Icons.style_outlined,
+        icon:
+            state.isFiltering ? Icons.search_off_rounded : Icons.style_outlined,
         title: state.isFiltering ? '没有匹配的角色卡' : '还没有角色卡',
         description: state.isFiltering
             ? '换个关键词或清除标签筛选试试'
@@ -302,7 +304,8 @@ class _GridTile extends ConsumerWidget {
                         : Image.file(
                             avatar,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink(),
                           ),
                   ),
                 ],
@@ -490,8 +493,8 @@ Future<void> showCharacterActions(
               title: const Text('编辑角色卡'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
-                Navigator.of(context)
-                    .push(glassPageRoute<void>(CardEditorPage(cardId: card.id)));
+                Navigator.of(context).push(
+                    glassPageRoute<void>(CardEditorPage(cardId: card.id)));
               },
             ),
             ListTile(
@@ -778,4 +781,3 @@ class _CardMetaSheetState extends State<_CardMetaSheet> {
     );
   }
 }
-

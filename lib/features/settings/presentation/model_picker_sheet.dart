@@ -165,9 +165,8 @@ class _ModelSourceSheetState extends ConsumerState<_ModelSourceSheet> {
     try {
       final repo = ref.read(settingsRepositoryProvider);
       final key = await repo.apiKey(config);
-      final models = await ref
-          .read(openAiClientProvider)
-          .fetchModels(config, key);
+      final models =
+          await ref.read(openAiClientProvider).fetchModels(config, key);
       if (!mounted) return;
       if (models.isEmpty) {
         showToast(context, '「${config.name}」没有返回模型列表');
@@ -192,8 +191,8 @@ class _ModelSourceSheetState extends ConsumerState<_ModelSourceSheet> {
     final scheme = Theme.of(context).colorScheme;
     final keyword = _search.text.trim().toLowerCase();
     final saved = _saved
-        .where((e) =>
-            keyword.isEmpty || e.model.toLowerCase().contains(keyword))
+        .where(
+            (e) => keyword.isEmpty || e.model.toLowerCase().contains(keyword))
         .toList();
 
     return SizedBox(

@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/html/html_message.dart';
 import '../../../../core/prompt/response_auditor.dart';
 import '../../../../core/theme/glass_theme.dart';
-import '../../../../core/utils/markdown.dart';
 import '../../../../core/utils/time_utils.dart';
 import '../../../characters/domain/character_card.dart';
 import '../../domain/chat_models.dart';
@@ -17,6 +17,7 @@ class MessageBubble extends StatelessWidget {
     required this.cardAvatar,
     required this.onLongPress,
     this.onTapAudit,
+    this.userName = '',
   });
 
   final ChatMessage message;
@@ -26,6 +27,9 @@ class MessageBubble extends StatelessWidget {
 
   /// 点「审校」标签时打开详情；为空则不显示标签
   final VoidCallback? onTapAudit;
+
+  /// 主角姓名：正文里的 `{{user}}` / `user` 替换成它
+  final String userName;
 
   @override
   Widget build(BuildContext context) {
@@ -66,8 +70,10 @@ class MessageBubble extends StatelessWidget {
                   color: userTextColor,
                 ),
               )
-            : MarkdownText(
+            : HtmlMessageBody(
                 message.content,
+                busy: message.isBusy,
+                userName: userName,
                 style: TextStyle(
                   fontSize: 15,
                   height: 1.6,
@@ -142,44 +148,43 @@ class MessageBubble extends StatelessWidget {
               ),
             )
           : Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: brightness == Brightness.dark
-                          ? <Color>[
-                              Colors.white.withOpacity(0.10),
-                              Colors.white.withOpacity(0.05),
-                            ]
-                          : <Color>[
-                              Colors.white.withOpacity(0.82),
-                              Colors.white.withOpacity(0.62),
-                            ],
-                    ),
-                    border: Border.all(
-                      color: brightness == Brightness.dark
-                          ? Colors.white.withOpacity(0.10)
-                          : Colors.white.withOpacity(0.85),
-                    ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: accentOf(context).withOpacity(
-                          brightness == Brightness.dark ? 0.20 : 0.10,
-                        ),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[body, ...extras],
-                  ),
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: brightness == Brightness.dark
+                      ? <Color>[
+                          Colors.white.withOpacity(0.10),
+                          Colors.white.withOpacity(0.05),
+                        ]
+                      : <Color>[
+                          Colors.white.withOpacity(0.82),
+                          Colors.white.withOpacity(0.62),
+                        ],
                 ),
+                border: Border.all(
+                  color: brightness == Brightness.dark
+                      ? Colors.white.withOpacity(0.10)
+                      : Colors.white.withOpacity(0.85),
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: accentOf(context).withOpacity(
+                      brightness == Brightness.dark ? 0.20 : 0.10,
+                    ),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[body, ...extras],
+              ),
+            ),
     );
 
     final avatar = _Avatar(
@@ -226,8 +231,8 @@ class MessageBubble extends StatelessWidget {
                       '${message.latencyMs != null ? ' · ${(message.latencyMs! / 1000).toStringAsFixed(1)}s' : ''}',
                       style: TextStyle(
                         fontSize: 9.5,
-                        color:
-                            GlassPalette.inkFaintOf(brightness).withOpacity(0.8),
+                        color: GlassPalette.inkFaintOf(brightness)
+                            .withOpacity(0.8),
                       ),
                     ),
                   ),

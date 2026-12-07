@@ -1,4 +1,4 @@
-﻿import '../../../core/db/app_database.dart';
+import '../../../core/db/app_database.dart';
 import '../domain/character_card.dart';
 import '../domain/world_entry.dart';
 
@@ -270,7 +270,6 @@ ON CONFLICT(id) DO UPDATE SET
     _db.execute('DELETE FROM character_cards WHERE id = ?', [id]);
   }
 
-
   void touchLastChat(String id, int at) {
     _db.execute(
       'UPDATE character_cards SET last_chat_at = ? WHERE id = ?',
@@ -294,5 +293,3 @@ ON CONFLICT(id) DO UPDATE SET
     return (rows.first['c'] as int?) ?? 0;
   }
 }
-
-

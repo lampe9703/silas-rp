@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'world_entry.dart';
 
@@ -87,9 +87,9 @@ class CharacterCard {
   /// 世界书：常驻 + 关键词条目
   final List<WorldEntry> worldBook;
 
-
   /// 开场白总数（含主开场白）
-  int get greetingCount => (firstMes.isEmpty ? 0 : 1) + alternateGreetings.length;
+  int get greetingCount =>
+      (firstMes.isEmpty ? 0 : 1) + alternateGreetings.length;
 
   /// index 0 为主开场白，其余对应 alternate_greetings
   String greetingAt(int index) {
@@ -312,4 +312,3 @@ class CharacterCard {
     );
   }
 }
-

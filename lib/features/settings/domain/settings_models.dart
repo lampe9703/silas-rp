@@ -220,6 +220,12 @@ class SettingKeys {
 
   /// 叙述视角：character（角色扮演第一人称）/ author（作者第三人称全知）。
   static const narrativeMode = 'narrative_mode';
+
+  /// 主角姓名：气泡里的 {{user}} / user 会替换成它，也会注入系统提示词。
+  static const userName = 'user_name';
+
+  /// 主角补充设定（性别、年龄、外貌…），追加进系统提示词。
+  static const userNote = 'user_note';
 }
 
 class AppSettings {
@@ -243,6 +249,8 @@ class AppSettings {
     this.nsfwEnabled = false,
     this.maxReplyLength = 300,
     this.narrativeMode = 'character',
+    this.userName = '',
+    this.userNote = '',
   });
 
   final String themeMode;
@@ -255,6 +263,7 @@ class AppSettings {
 
   final List<String> navOrder;
   final String? defaultApiConfigId;
+
   /// 上下文上限（token）。默认 16384 而不是 4096：
   /// 重度卡的 system（人设 + 世界书 + 状态规则 + 提示词）就要 5~7k，
   /// 4096 连 system 都装不下，历史预算直接是负数。
@@ -291,6 +300,12 @@ class AppSettings {
   /// 叙述视角：'character' = 角色扮演第一人称；'author' = 作者第三人称全知
   final String narrativeMode;
 
+  /// 主角姓名。空串 = 不做替换（气泡里原样显示 {{user}} / user）。
+  final String userName;
+
+  /// 主角补充设定，追加进系统提示词；空串 = 不注入。
+  final String userNote;
+
   AppSettings copyWith({
     String? themeMode,
     String? themeAccent,
@@ -311,6 +326,8 @@ class AppSettings {
     bool? nsfwEnabled,
     int? maxReplyLength,
     String? narrativeMode,
+    String? userName,
+    String? userNote,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -332,5 +349,7 @@ class AppSettings {
         nsfwEnabled: nsfwEnabled ?? this.nsfwEnabled,
         maxReplyLength: maxReplyLength ?? this.maxReplyLength,
         narrativeMode: narrativeMode ?? this.narrativeMode,
+        userName: userName ?? this.userName,
+        userNote: userNote ?? this.userNote,
       );
 }

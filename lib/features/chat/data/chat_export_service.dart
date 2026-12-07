@@ -179,10 +179,12 @@ String buildSessionJson({
           'content': m.content,
           'status': m.status.name,
           if ((m.model ?? '').isNotEmpty) 'model': m.model,
-          if ((m.finishReason ?? '').isNotEmpty) 'finish_reason': m.finishReason,
+          if ((m.finishReason ?? '').isNotEmpty)
+            'finish_reason': m.finishReason,
           if (m.tokenCount != null) 'token_count': m.tokenCount,
           if (m.latencyMs != null) 'latency_ms': m.latencyMs,
-          if ((m.errorMessage ?? '').isNotEmpty) 'error_message': m.errorMessage,
+          if ((m.errorMessage ?? '').isNotEmpty)
+            'error_message': m.errorMessage,
           // 键名不能叫 status：那是消息生命周期（done / error / cancelled）
           if (m.statusValues != null) 'status_bar': m.statusValues,
           if (includeReasoning && m.reasoning.trim().isNotEmpty)

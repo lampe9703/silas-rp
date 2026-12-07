@@ -199,8 +199,7 @@ ON CONFLICT(day, model, card_id) DO UPDATE SET
     // 补齐 0~23 点，图表不跳点
     return List.generate(24, (i) {
       final key = i.toString().padLeft(2, '0');
-      return map[key] ??
-          UsagePoint(bucket: '$key:00');
+      return map[key] ?? UsagePoint(bucket: '$key:00');
     });
   }
 

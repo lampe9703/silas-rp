@@ -51,17 +51,18 @@ class SettingsRepository {
       themeSpot: raw[SettingKeys.themeSpot] ?? defaults.themeSpot,
       navOrder: navOrder,
       defaultApiConfigId: raw[SettingKeys.defaultApiConfigId],
-      contextLimit: int.tryParse(raw[SettingKeys.contextLimit] ?? '') ?? defaults.contextLimit,
-      temperature:
-          double.tryParse(raw[SettingKeys.temperature] ?? '') ?? defaults.temperature,
+      contextLimit: int.tryParse(raw[SettingKeys.contextLimit] ?? '') ??
+          defaults.contextLimit,
+      temperature: double.tryParse(raw[SettingKeys.temperature] ?? '') ??
+          defaults.temperature,
       topP: double.tryParse(raw[SettingKeys.topP] ?? '') ?? defaults.topP,
-      streamEnabled:
-          (raw[SettingKeys.streamEnabled] ?? 'true') == 'true',
-      charsPerToken:
-          double.tryParse(raw[SettingKeys.charsPerToken] ?? '') ?? defaults.charsPerToken,
-      outputRatio:
-          double.tryParse(raw[SettingKeys.outputRatio] ?? '') ?? defaults.outputRatio,
-      libraryViewMode: raw[SettingKeys.libraryViewMode] ?? defaults.libraryViewMode,
+      streamEnabled: (raw[SettingKeys.streamEnabled] ?? 'true') == 'true',
+      charsPerToken: double.tryParse(raw[SettingKeys.charsPerToken] ?? '') ??
+          defaults.charsPerToken,
+      outputRatio: double.tryParse(raw[SettingKeys.outputRatio] ?? '') ??
+          defaults.outputRatio,
+      libraryViewMode:
+          raw[SettingKeys.libraryViewMode] ?? defaults.libraryViewMode,
       firstPersonPrompt: raw[SettingKeys.promptFirstPerson] ?? '',
       thirdPersonPrompt: raw[SettingKeys.promptThirdPerson] ??
           _migrateThirdPerson(raw[SettingKeys.systemPrompt]),
@@ -70,13 +71,13 @@ class SettingsRepository {
             raw[SettingKeys.promptJailbreak],
             raw[SettingKeys.promptNsfw],
           ),
-      nsfwUnlocked:
-          (raw[SettingKeys.nsfwUnlocked] ?? 'false') == 'true',
+      nsfwUnlocked: (raw[SettingKeys.nsfwUnlocked] ?? 'false') == 'true',
       nsfwEnabled: (raw[SettingKeys.nsfwEnabled] ?? 'false') == 'true',
       maxReplyLength: int.tryParse(raw[SettingKeys.maxReplyLength] ?? '') ??
           defaults.maxReplyLength,
-      narrativeMode:
-          raw[SettingKeys.narrativeMode] ?? defaults.narrativeMode,
+      narrativeMode: raw[SettingKeys.narrativeMode] ?? defaults.narrativeMode,
+      userName: raw[SettingKeys.userName] ?? '',
+      userNote: raw[SettingKeys.userNote] ?? '',
     );
   }
 
@@ -102,6 +103,8 @@ class SettingsRepository {
       SettingKeys.nsfwEnabled: '${settings.nsfwEnabled}',
       SettingKeys.maxReplyLength: '${settings.maxReplyLength}',
       SettingKeys.narrativeMode: settings.narrativeMode,
+      SettingKeys.userName: settings.userName,
+      SettingKeys.userNote: settings.userNote,
     });
   }
 
@@ -140,7 +143,8 @@ class SettingsRepository {
   ApiConfig? defaultApiConfig() => _apiConfigDao.defaultConfig();
 
   /// 保存配置。[plainApiKey] 非空时写入安全存储，数据库只留 keyRef。
-  Future<ApiConfig> saveApiConfig(ApiConfig config, {String? plainApiKey}) async {
+  Future<ApiConfig> saveApiConfig(ApiConfig config,
+      {String? plainApiKey}) async {
     var keyRef = config.keyRef;
     if (keyRef.isEmpty) {
       keyRef = 'api_key_${config.id}';

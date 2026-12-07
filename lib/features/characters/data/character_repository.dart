@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/utils/ids.dart';
@@ -57,6 +57,7 @@ class CharacterRepository {
         if (gen.contextLimit != null) 'context_limit': gen.contextLimit,
         if (gen.narrativeMode != null) 'narrative_mode': gen.narrativeMode,
         if (gen.maxReplyLength != null) 'max_reply_length': gen.maxReplyLength,
+        if (!gen.usePlayerProfile) 'use_player_profile': false,
       },
     };
   }
@@ -80,10 +81,13 @@ class CharacterRepository {
       final contextLimit = (payload['context_limit'] as num?)?.toInt();
       final narrativeMode = payload['narrative_mode'] as String?;
       final maxReplyLength = (payload['max_reply_length'] as num?)?.toInt();
+      // 只有显式写了 false 才算关掉，缺省仍然是启用
+      final usePlayerProfile = payload['use_player_profile'] != false;
       if (temperature == null &&
           contextLimit == null &&
           narrativeMode == null &&
-          maxReplyLength == null) {
+          maxReplyLength == null &&
+          usePlayerProfile) {
         return;
       }
       gen.save(
@@ -92,6 +96,7 @@ class CharacterRepository {
         contextLimit: contextLimit,
         narrativeMode: narrativeMode,
         maxReplyLength: maxReplyLength,
+        usePlayerProfile: usePlayerProfile,
       );
     } catch (_) {
       // 参数块坏了就忽略，不影响卡片本身
@@ -105,7 +110,8 @@ class CharacterRepository {
     CardCursor? cursor,
     int limit = 30,
   }) =>
-      _dao.list(query: query, tags: tags, sort: sort, cursor: cursor, limit: limit);
+      _dao.list(
+          query: query, tags: tags, sort: sort, cursor: cursor, limit: limit);
 
   CharacterCard? byId(String id) => _dao.byId(id);
 
@@ -149,7 +155,6 @@ class CharacterRepository {
     _dao.delete(card.id);
     await _avatars.remove(card.avatarPath);
   }
-
 
   /// 记录最近聊天时间（对话页发送消息后调用，用于「按最近聊天」排序）
   void touchLastChat(String cardId) {
@@ -243,4 +248,3 @@ class CharacterRepository {
     return file.path;
   }
 }
-

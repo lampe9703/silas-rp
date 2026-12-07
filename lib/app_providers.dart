@@ -170,6 +170,14 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   void setNarrativeMode(String mode) =>
       _persist(state.copyWith(narrativeMode: mode));
 
+  /// 主角姓名（气泡里的 {{user}} / user 会替换成它）
+  void setUserName(String value) =>
+      _persist(state.copyWith(userName: value.trim()));
+
+  /// 主角补充设定（追加进系统提示词）
+  void setUserNote(String value) =>
+      _persist(state.copyWith(userNote: value.trim()));
+
   /// API 配置增删后刷新（默认配置可能已变化）
   void reload() => state = ref.read(settingsRepositoryProvider).loadSettings();
 }

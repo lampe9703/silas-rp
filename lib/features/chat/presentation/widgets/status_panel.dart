@@ -56,9 +56,8 @@ class StatusPanelState extends State<StatusPanel> {
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         alignment: Alignment.topCenter,
-        child: _expanded
-            ? _expandedCard(brightness)
-            : _collapsedRow(brightness),
+        child:
+            _expanded ? _expandedCard(brightness) : _collapsedRow(brightness),
       ),
     );
   }
@@ -216,68 +215,69 @@ class StatusPanelState extends State<StatusPanel> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-          // ── 头部：图标 + 标题 + 数量 chip + 收起箭头 ──
-          Row(
-            children: <Widget>[
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  // 与收起态同一套：点缀色淡底，不用红蓝渐变
-                  color: accent.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 16,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                widget.title,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: accent.withOpacity(isDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${widget.status.length} 项',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: accent,
+                  // ── 头部：图标 + 标题 + 数量 chip + 收起箭头 ──
+                  Row(
+                    children: <Widget>[
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          // 与收起态同一套：点缀色淡底，不用红蓝渐变
+                          color: accent.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 16,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        widget.title,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: accent.withOpacity(isDark ? 0.22 : 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${widget.status.length} 项',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      // 收起按钮：纯箭头，无外框容器（v5：去掉红色圈注的圆形描边底）
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _expanded = false),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            size: 22,
+                            color: GlassPalette.inkFaintOf(brightness),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              const Spacer(),
-              // 收起按钮：纯箭头，无外框容器（v5：去掉红色圈注的圆形描边底）
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _expanded = false),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.keyboard_arrow_up_rounded,
-                    size: 22,
-                    color: GlassPalette.inkFaintOf(brightness),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // ── 内容：模板模式 / 键值块列表 ──
-          _expandedBody(brightness, scheme, isDark),
+                  const SizedBox(height: 14),
+                  // ── 内容：模板模式 / 键值块列表 ──
+                  _expandedBody(brightness, scheme, isDark),
                 ],
               ),
             ),
@@ -551,8 +551,8 @@ class RoundedSideEdgePainter extends CustomPainter {
     // 宽度函数：收窄起点比弧中点更靠近左直边（向卡片中部走），
     // 再用 smoothstep 过渡，起止两端导数为 0，视觉上不再有突然变化。
 
-    List<Offset> arc(Offset c, double a0, double a1,
-        double Function(double) w) {
+    List<Offset> arc(
+        Offset c, double a0, double a1, double Function(double) w) {
       return <Offset>[
         for (var i = 0; i <= _steps; i++)
           () {
@@ -626,5 +626,3 @@ class RoundedSideEdgePainter extends CustomPainter {
       oldDelegate.thickness != thickness ||
       oldDelegate.radius != radius;
 }
-
-

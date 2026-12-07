@@ -1,7 +1,7 @@
 name: ai_roleplay
 description: "本地优先的 AI 角色扮演前端壳程序（SillyTavern 兼容）"
 publish_to: 'none'
-version: 1.0.7+5135
+version: 1.0.8+5136
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -40,6 +40,32 @@ dependencies:
   intl: ^0.19.0
   url_launcher: ^6.3.1
   package_info_plus: 8.3.1
+
+  # HTML 角色卡渲染（lib/core/html/）。
+  #
+  # 只装 core + 两个按需插件，不装聚合包 flutter_widget_from_html：
+  # 聚合包会顺带拉进 chewie / just_audio / webview_flutter（视频、音频、
+  # 内嵌浏览器），对「把卡片里的 div/table/样式渲染出来」这件事没用，
+  # 反而给 APK 增加十几 MB 和一堆原生配置。core 才是真正的渲染引擎，
+  # 聚合包里的每个插件都可以单独挑着用。
+  #
+  # 也不装 fwfh_cached_network_image：它会把 flutter_cache_manager →
+  # sqflite 带进来，和本项目「只用 sqlite3 FFI」的存储方案重复。core 自带
+  # NetworkImage 就能渲染 <img>，只是少了磁盘缓存，卡片里的图并不多。
+  flutter_widget_from_html_core: ^0.16.1
+  fwfh_svg: ^0.16.1 # 卡片里的装饰性 <svg> 徽章
+  fwfh_url_launcher: ^0.16.1 # <a href> 可点，交给系统浏览器
+  html: ^0.15.4 # DOM 解析（core 的传递依赖，这里直接用来做预处理）
+
+  # 卡片里的 <视频>/<音频> 内嵌播放（lib/core/html/media_player.dart）。
+  # 只装官方 video_player：音频也走它（ExoPlayer 本来就能放音频），
+  # 少一个 just_audio + audio_session 的原生依赖。
+  video_player: ^2.9.1
+
+  # 带 <script> 的卡片（随机图按钮这类）只能交给真正的浏览器内核。
+  # 锁 4.8.0：它依赖的 webview_flutter_android 3.16.x 是纯 Java 插件，
+  # 不会把 Kotlin 2.x 的 gradle 插件拖进来（4.10 会）。
+  webview_flutter: 4.8.0
 
 dev_dependencies:
   flutter_test:

@@ -137,7 +137,8 @@ class WorldSnippet {
           : WorldEntryKind.keyword,
       keywords: (json['keywords'] as String?) ?? '',
       insertionOrder: (json['insertion_order'] as num?)?.toInt() ?? 100,
-      probability: ((json['probability'] as num?)?.toInt() ?? 100).clamp(0, 100),
+      probability:
+          ((json['probability'] as num?)?.toInt() ?? 100).clamp(0, 100),
       tags: (json['tags'] as List?)
               ?.map((e) => e.toString().trim())
               .where((e) => e.isNotEmpty)

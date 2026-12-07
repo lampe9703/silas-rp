@@ -164,8 +164,7 @@ Future<SnippetImportSelection?> showWorldSnippetPicker(
                                               child: Text(
                                                 s.title,
                                                 maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
                                                   fontSize: 13.5,
                                                   fontWeight: FontWeight.w600,
@@ -188,8 +187,7 @@ Future<SnippetImportSelection?> showWorldSnippetPicker(
                                                         RegExp(r'\s+'), ' ')
                                                     .trim(),
                                                 maxLines: 2,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
                                                   fontSize: 11.5,
                                                   height: 1.45,
@@ -246,8 +244,7 @@ Future<SnippetImportSelection?> showWorldSnippetPicker(
                         style: TextStyle(fontSize: 13),
                       ),
                       value: forceConstant,
-                      onChanged: (v) =>
-                          setSheetState(() => forceConstant = v),
+                      onChanged: (v) => setSheetState(() => forceConstant = v),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -282,7 +279,9 @@ Future<SnippetImportSelection?> showWorldSnippetPicker(
                                 );
                               },
                         child: Text(
-                          selected.isEmpty ? '请选择条目' : '导入 ${selected.length} 条',
+                          selected.isEmpty
+                              ? '请选择条目'
+                              : '导入 ${selected.length} 条',
                         ),
                       ),
                     ),

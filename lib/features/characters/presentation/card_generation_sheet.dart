@@ -24,6 +24,7 @@ Future<void> showCardGenerationSheet(
   var contextLimit = saved?.contextLimit ?? settings.contextLimit;
   var narrativeMode = saved?.narrativeMode ?? settings.narrativeMode;
   var maxReplyLength = saved?.maxReplyLength ?? settings.maxReplyLength;
+  var usePlayerProfile = saved?.usePlayerProfile ?? true;
   var acknowledged = saved?.paramsAck ?? false;
 
   await showModalBottomSheet<void>(
@@ -74,6 +75,22 @@ Future<void> showCardGenerationSheet(
                   style: TextStyle(fontSize: 11, height: 1.5, color: muted),
                 ),
                 const SizedBox(height: 10),
+                const Divider(height: 20),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: usePlayerProfile,
+                  onChanged: (v) => setSheetState(() => usePlayerProfile = v),
+                  title: const Text(
+                    '启用主角设定',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    '把设置里的主角姓名与补充写进这张卡的提示词，'
+                    '并把正文里的 {{user}} 换成姓名。关掉后完全按卡片原样。',
+                    style: TextStyle(fontSize: 11, height: 1.5, color: muted),
+                  ),
+                ),
+                const Divider(height: 20),
                 _SliderRow(
                   label: '温度',
                   value: temperature,
@@ -131,6 +148,7 @@ Future<void> showCardGenerationSheet(
                         contextLimit: contextLimit,
                         narrativeMode: narrativeMode,
                         maxReplyLength: maxReplyLength,
+                        usePlayerProfile: usePlayerProfile,
                       );
                       // 确认标记单独写，避免和参数保存互相覆盖
                       dao.setAcknowledged(card.id, acknowledged);
@@ -166,8 +184,20 @@ class _ContextLimitRow extends StatelessWidget {
 
   /// 档位表。1k 起，翻倍为主，中间补几档常用的。
   static const List<int> steps = <int>[
-    1024, 2048, 4096, 8192, 12288, 16384, 24576,
-    32768, 49152, 65536, 98304, 131072, 163840, 200000,
+    1024,
+    2048,
+    4096,
+    8192,
+    12288,
+    16384,
+    24576,
+    32768,
+    49152,
+    65536,
+    98304,
+    131072,
+    163840,
+    200000,
   ];
 
   /// 32768 显示成 32k 而不是 33k：档位都是 1024 的整数倍，

@@ -11,6 +11,7 @@ class CardGeneration {
     this.narrativeMode,
     this.maxReplyLength,
     this.paramsAck = false,
+    this.usePlayerProfile = true,
   });
 
   final double? temperature;
@@ -25,11 +26,16 @@ class CardGeneration {
   /// 玩家是否已确认这张卡的参数（确认后不再弹提示）
   final bool paramsAck;
 
+  /// 这张卡是否套用设置里的「主角设定」（姓名 + 补充）。
+  /// 有些卡自带「用户」这个角色的设定，套上全局姓名会打架，可以按卡关掉。
+  final bool usePlayerProfile;
+
   bool get isEmpty =>
       temperature == null &&
       contextLimit == null &&
       narrativeMode == null &&
-      maxReplyLength == null;
+      maxReplyLength == null &&
+      usePlayerProfile;
 }
 
 /// 每张卡的生成参数（叙述视角 / 温度 / 上下文上限 / 单次回复上限）。
@@ -43,7 +49,7 @@ class CardGenerationDao {
   CardGeneration? byCard(String cardId) {
     final rows = _db.select(
       'SELECT temperature, context_limit, narrative_mode, max_reply_length, '
-      'params_ack FROM card_generation WHERE card_id = ?',
+      'params_ack, use_player_profile FROM card_generation WHERE card_id = ?',
       [cardId],
     );
     if (rows.isEmpty) return null;
@@ -54,6 +60,8 @@ class CardGenerationDao {
       narrativeMode: row['narrative_mode'] as String?,
       maxReplyLength: (row['max_reply_length'] as num?)?.toInt(),
       paramsAck: ((row['params_ack'] as num?)?.toInt() ?? 0) == 1,
+      usePlayerProfile:
+          ((row['use_player_profile'] as num?)?.toInt() ?? 1) == 1,
     );
   }
 
@@ -63,23 +71,27 @@ class CardGenerationDao {
     int? contextLimit,
     String? narrativeMode,
     int? maxReplyLength,
+    bool? usePlayerProfile,
   }) {
     if (temperature == null &&
         contextLimit == null &&
         narrativeMode == null &&
-        maxReplyLength == null) {
+        maxReplyLength == null &&
+        (usePlayerProfile == null || usePlayerProfile)) {
       clear(cardId);
       return;
     }
     _db.execute(
       'INSERT INTO card_generation '
-      '(card_id, temperature, context_limit, narrative_mode, max_reply_length, updated_at) '
-      'VALUES (?,?,?,?,?,?) '
+      '(card_id, temperature, context_limit, narrative_mode, max_reply_length, '
+      'use_player_profile, updated_at) '
+      'VALUES (?,?,?,?,?,?,?) '
       'ON CONFLICT(card_id) DO UPDATE SET '
       'temperature = excluded.temperature, '
       'context_limit = excluded.context_limit, '
       'narrative_mode = excluded.narrative_mode, '
       'max_reply_length = excluded.max_reply_length, '
+      'use_player_profile = excluded.use_player_profile, '
       'updated_at = excluded.updated_at',
       [
         cardId,
@@ -87,6 +99,7 @@ class CardGenerationDao {
         contextLimit,
         narrativeMode,
         maxReplyLength,
+        (usePlayerProfile ?? true) ? 1 : 0,
         nowMs(),
       ],
     );

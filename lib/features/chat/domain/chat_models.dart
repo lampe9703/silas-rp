@@ -19,7 +19,8 @@ extension MessageStatusX on MessageStatus {
         (s) => s.name == value,
         orElse: () => MessageStatus.done,
       );
-  bool get isTerminal => this != MessageStatus.pending && this != MessageStatus.streaming;
+  bool get isTerminal =>
+      this != MessageStatus.pending && this != MessageStatus.streaming;
 }
 
 class ChatSession {
@@ -112,8 +113,7 @@ class ChatSession {
         lastMessageRole: lastMessageRole ?? this.lastMessageRole,
         isArchived: isArchived ?? this.isArchived,
         statusState: statusState ?? this.statusState,
-        apiConfigId:
-            clearApiConfig ? null : (apiConfigId ?? this.apiConfigId),
+        apiConfigId: clearApiConfig ? null : (apiConfigId ?? this.apiConfigId),
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -181,7 +181,8 @@ class ChatMessage {
 
   bool get isUser => role == ChatRole.user;
   bool get isAssistant => role == ChatRole.assistant;
-  bool get isBusy => status == MessageStatus.pending || status == MessageStatus.streaming;
+  bool get isBusy =>
+      status == MessageStatus.pending || status == MessageStatus.streaming;
 
   factory ChatMessage.fromRow(Map<String, Object?> row) => ChatMessage(
         id: row['id']! as String,
@@ -268,9 +269,9 @@ class ChatMessage {
         seq: seq,
         role: role,
         content: content ?? this.content,
-      reasoning: reasoning ?? this.reasoning,
-      auditJson: auditJson ?? this.auditJson,
-      statusSnapshot: statusSnapshot ?? this.statusSnapshot,
+        reasoning: reasoning ?? this.reasoning,
+        auditJson: auditJson ?? this.auditJson,
+        statusSnapshot: statusSnapshot ?? this.statusSnapshot,
         status: status ?? this.status,
         variantGroup: variantGroup,
         variantIndex: variantIndex,

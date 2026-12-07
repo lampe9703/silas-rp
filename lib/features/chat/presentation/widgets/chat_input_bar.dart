@@ -65,8 +65,7 @@ class ChatInputBar extends StatelessWidget {
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: accentOf(context)
-                      .withOpacity(isDark ? 0.22 : 0.12),
+                  color: accentOf(context).withOpacity(isDark ? 0.22 : 0.12),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),

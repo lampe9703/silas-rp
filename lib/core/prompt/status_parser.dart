@@ -168,9 +168,8 @@ class StatusParser {
   static Map<String, dynamic>? parseLines(String body) => _parseLines(body);
 
   /// 把状态按 `键：值` 拼回纯文本（纯文本状态栏的初始值窗口用）
-  static String formatLines(Map<String, dynamic> status) => status.entries
-      .map((e) => '${e.key}：${displayValue(e.value)}')
-      .join('\n');
+  static String formatLines(Map<String, dynamic> status) =>
+      status.entries.map((e) => '${e.key}：${displayValue(e.value)}').join('\n');
 
   static Map<String, dynamic>? _parseLines(String body) {
     final result = <String, dynamic>{};
@@ -215,7 +214,8 @@ class StatusParser {
     if (tplIdx > idx) idx = tplIdx;
     if (idx >= 0) {
       // 只有当它后面没有闭合的反引号时才算未闭合（已闭合的上面已被移除）
-      final rest = text.substring(idx + (idx == tplIdx ? templateFence.length : fence.length));
+      final rest = text.substring(
+          idx + (idx == tplIdx ? templateFence.length : fence.length));
       if (!rest.contains('```')) {
         return text.substring(0, idx);
       }

@@ -50,7 +50,8 @@ class CharacterListController extends Notifier<CharacterListState> {
 
   @override
   CharacterListState build() {
-    final initial = _fetch(query: '', tags: const <String>[], sort: CardSort.updated);
+    final initial =
+        _fetch(query: '', tags: const <String>[], sort: CardSort.updated);
     return CharacterListState(
       items: initial,
       hasMore: initial.length >= pageSize,
@@ -102,7 +103,8 @@ class CharacterListController extends Notifier<CharacterListState> {
   void refresh() => _reload();
 
   void _reload() {
-    final items = _fetch(query: state.query, tags: state.tags, sort: state.sort);
+    final items =
+        _fetch(query: state.query, tags: state.tags, sort: state.sort);
     state = state.copyWith(
       items: items,
       hasMore: items.length >= pageSize,

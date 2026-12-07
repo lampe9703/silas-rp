@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -92,79 +92,79 @@ class _CharacterSearchPageState extends ConsumerState<CharacterSearchPage> {
         if (mounted) navigator.pop();
       },
       child: Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: TextField(
-            controller: _controller,
-            focusNode: _focusNode,
-            textInputAction: TextInputAction.search,
-            onChanged: _onChanged,
-            onSubmitted: _run,
-            style: TextStyle(
-              fontSize: 15,
-              color: GlassPalette.inkOf(brightness),
-            ),
-            decoration: InputDecoration(
-              hintText: '搜索角色卡名称、描述或标签',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 20,
-                color: GlassPalette.inkFaintOf(brightness),
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              textInputAction: TextInputAction.search,
+              onChanged: _onChanged,
+              onSubmitted: _run,
+              style: TextStyle(
+                fontSize: 15,
+                color: GlassPalette.inkOf(brightness),
               ),
-              suffixIcon: _controller.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _controller.clear();
-                        _run('');
-                      },
-                    ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: InputDecoration(
+                hintText: '搜索角色卡名称、描述或标签',
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: GlassPalette.inkFaintOf(brightness),
+                ),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _controller.clear();
+                          _run('');
+                        },
+                      ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
             ),
           ),
         ),
-      ),
-      body: !_loaded
-          ? const SizedBox.shrink()
-          : _results.isEmpty
-              ? EmptyState(
-                  icon: _query.isEmpty
-                      ? Icons.style_outlined
-                      : Icons.search_off_rounded,
-                  title: _query.isEmpty ? '还没有角色卡' : '没有找到「$_query」',
-                  description: _query.isEmpty
-                      ? '回到角色卡仓库，导入或编写一张吧。'
-                      : '换个关键词试试，搜索会同时匹配名称、描述和标签。',
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  itemCount: _results.length + 1,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 4),
-                        child: Text(
-                          _query.isEmpty
-                              ? '全部角色卡 · ${_results.length}'
-                              : '找到 ${_results.length} 张',
-                          style: TextStyle(
-                            fontSize: 11,
-                            letterSpacing: 0.6,
-                            color: GlassPalette.inkFaintOf(brightness),
+        body: !_loaded
+            ? const SizedBox.shrink()
+            : _results.isEmpty
+                ? EmptyState(
+                    icon: _query.isEmpty
+                        ? Icons.style_outlined
+                        : Icons.search_off_rounded,
+                    title: _query.isEmpty ? '还没有角色卡' : '没有找到「$_query」',
+                    description: _query.isEmpty
+                        ? '回到角色卡仓库，导入或编写一张吧。'
+                        : '换个关键词试试，搜索会同时匹配名称、描述和标签。',
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    itemCount: _results.length + 1,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 4),
+                          child: Text(
+                            _query.isEmpty
+                                ? '全部角色卡 · ${_results.length}'
+                                : '找到 ${_results.length} 张',
+                            style: TextStyle(
+                              fontSize: 11,
+                              letterSpacing: 0.6,
+                              color: GlassPalette.inkFaintOf(brightness),
+                            ),
                           ),
-                        ),
-                      );
-                    }
-                    final card = _results[index - 1];
-                    return _ResultTile(card: card);
-                  },
-                ),
+                        );
+                      }
+                      final card = _results[index - 1];
+                      return _ResultTile(card: card);
+                    },
+                  ),
       ),
     );
   }

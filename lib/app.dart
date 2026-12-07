@@ -83,13 +83,39 @@ class _AiRoleplayAppState extends ConsumerState<AiRoleplayApp> {
           accent: accent,
           spot: spot,
           // 兜底：没有显式 TextStyle 的 Text 也走内置简中字形
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(fontFamily: kCjkFamily),
-            child: child ?? const SizedBox.shrink(),
+          child: _UnfocusOnTap(
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontFamily: kCjkFamily),
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
       home: const HomeShell(),
+    );
+  }
+}
+
+/// 点输入框以外的任何地方都收起键盘。
+///
+/// 用一层 translucent 的 GestureDetector 兜底：子控件自己处理点击时
+/// （按钮、列表项、输入框、滚动）事件不会冒泡到这里，行为完全不受影响；
+/// 只有点在没人认领的空白处才触发 unfocus。比每个页面各自加一层更可靠 ——
+/// 新页面不用记得补，弹层（bottom sheet / dialog）也在树里，一起生效。
+class _UnfocusOnTap extends StatelessWidget {
+  const _UnfocusOnTap({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () {
+        final focus = FocusManager.instance.primaryFocus;
+        if (focus != null && focus.hasFocus) focus.unfocus();
+      },
+      child: child,
     );
   }
 }

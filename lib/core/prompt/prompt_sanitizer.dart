@@ -59,8 +59,9 @@ class PromptSanitizer {
     }
     if (min <= 0 || min == 1 << 30) return lines;
     return lines
-        .map((line) =>
-            line.trim().isEmpty ? '' : line.substring(min.clamp(0, line.length)))
+        .map((line) => line.trim().isEmpty
+            ? ''
+            : line.substring(min.clamp(0, line.length)))
         .toList();
   }
 

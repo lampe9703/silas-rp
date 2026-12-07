@@ -275,9 +275,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withOpacity(0.12)
-              : Colors.transparent,
+          color:
+              selected ? scheme.primary.withOpacity(0.12) : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -324,9 +323,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             const Divider(height: 1),
             for (final item in state.byModel.take(6))
               InkWell(
-                onTap: () => ref
-                    .read(statsProvider.notifier)
-                    .filterByModel(
+                onTap: () => ref.read(statsProvider.notifier).filterByModel(
                       state.detailFilterModel == item.key ? null : item.key,
                     ),
                 child: Padding(
@@ -384,9 +381,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   Widget _buildByCard(StatsState state) {
     if (state.byCard.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final maxRequests = state.byCard
-        .map((e) => e.requests)
-        .reduce((a, b) => a > b ? a : b);
+    final maxRequests =
+        state.byCard.map((e) => e.requests).reduce((a, b) => a > b ? a : b);
 
     return Card(
       child: Padding(
@@ -428,9 +424,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
-                        value: maxRequests == 0
-                            ? 0
-                            : item.requests / maxRequests,
+                        value:
+                            maxRequests == 0 ? 0 : item.requests / maxRequests,
                         minHeight: 5,
                         backgroundColor: scheme.primary.withOpacity(0.08),
                       ),
@@ -485,7 +480,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             child: Column(
               children: [
                 for (var i = 0; i < state.logs.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14),
+                  if (i > 0)
+                    const Divider(height: 1, indent: 14, endIndent: 14),
                   _LogTile(log: state.logs[i], currency: _currency),
                 ],
               ],

@@ -84,7 +84,8 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                         style: const TextStyle(fontSize: 11.5),
                       ),
                       trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        icon:
+                            const Icon(Icons.delete_outline_rounded, size: 18),
                         onPressed: () async {
                           final ok = await showConfirmDialog(
                             context,

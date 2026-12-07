@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../features/characters/domain/character_card.dart';
 import '../../features/chat/domain/chat_models.dart';
 import 'token_estimator.dart';
+import 'user_name.dart';
 import 'status_parser.dart';
 import 'world_book_engine.dart';
 
@@ -203,8 +204,12 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     bool nsfwEnabled = false,
     int maxReplyLength = 0,
     String narrativeMode = 'character',
+    String userName = '',
+    String userNote = '',
   }) {
     final isAuthor = narrativeMode == 'author';
+    final playerName = userName.trim();
+    final playerNote = userNote.trim();
     final parts = <String>[];
 
     // 两套系统提示词完全独立：玩家改过的优先，没改过用内置默认。
@@ -221,6 +226,21 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
       parts.add(_pick(adultPromptOverride, adultPrompt));
     }
     parts.add(modePrompt);
+
+    // 主角设定：玩家自己是谁，直接决定「用户」这个词指谁。
+    // 放在人称提示词之后、卡片风格之前——先定关系，再谈风格。
+    if (playerName.isNotEmpty || playerNote.isNotEmpty) {
+      final buffer = StringBuffer('[主角设定]');
+      if (playerName.isNotEmpty) {
+        buffer.writeln(
+          '用户扮演的角色叫「$playerName」。需要指代用户时用这个名字，'
+          '不要写「用户」「玩家」或 {{user}}。',
+        );
+      }
+      if (playerNote.isNotEmpty) buffer.writeln(playerNote);
+      parts.add(buffer.toString().trim());
+    }
+
     // 卡片自己的 system_prompt 作为补充追加在后面（近因更强），
     // 不再整段替换系统提示词 —— 替换会把人称契约一起丢掉。
     final cardStyle = card.systemPrompt.trim();
@@ -327,7 +347,8 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     final sample = allKeys.isEmpty
         ? '键：值'
         : allKeys
-            .map((k) => '$k：${statusState.containsKey(k) ? _sampleValueForKey(statusState[k]) : '<填写>'}')
+            .map((k) =>
+                '$k：${statusState.containsKey(k) ? _sampleValueForKey(statusState[k]) : '<填写>'}')
             .join('\n');
     final current = keys.isEmpty
         ? '（尚未设置）'
@@ -373,8 +394,7 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
 
   /// 编辑器里的「最终提示词预览」：把结构完整摊开给人看
   String buildPreview(
-    CharacterCard card,
-    {
+    CharacterCard card, {
     String sampleUserInput = '（用户输入）',
     String worldText = '',
     String personaText = '',
@@ -384,8 +404,9 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     bool nsfwEnabled = false,
     int maxReplyLength = 0,
     String narrativeMode = 'character',
-  }
-  ) {
+    String userName = '',
+    String userNote = '',
+  }) {
     final buffer = StringBuffer();
     buffer.writeln('═══ system ═══');
     buffer.writeln(
@@ -400,6 +421,8 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
         nsfwEnabled: nsfwEnabled,
         maxReplyLength: maxReplyLength,
         narrativeMode: narrativeMode,
+        userName: userName,
+        userNote: userNote,
       ),
     );
     buffer.writeln();
@@ -443,6 +466,8 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     bool nsfwEnabled = false,
     int maxReplyLength = 0,
     String narrativeMode = 'character',
+    String userName = '',
+    String userNote = '',
   }) {
     final messages = <Map<String, String>>[];
     final systemText = buildSystemMessage(
@@ -456,6 +481,8 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
       nsfwEnabled: nsfwEnabled,
       maxReplyLength: maxReplyLength,
       narrativeMode: narrativeMode,
+      userName: userName,
+      userNote: userNote,
     );
     messages.add({'role': 'system', 'content': systemText});
 
@@ -492,6 +519,18 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     }
 
     messages.add({'role': 'user', 'content': userInput});
+
+    // 卡片正文里残留的 {{user}} 统一换成名字，模型才不会照抄占位符。
+    if (userName.trim().isNotEmpty) {
+      for (var i = 0; i < messages.length; i++) {
+        final content = messages[i]['content'];
+        if (content == null) continue;
+        messages[i] = <String, String>{
+          ...messages[i],
+          'content': replaceUserPlaceholder(content, userName),
+        };
+      }
+    }
     return messages;
   }
 }

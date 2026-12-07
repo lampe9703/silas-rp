@@ -133,7 +133,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   }
 
   List<ChatMessage> _loadPage(String sessionId, {int? beforeSeq}) {
-    final desc = _messageDao.page(sessionId, beforeSeq: beforeSeq, limit: pageSize);
+    final desc =
+        _messageDao.page(sessionId, beforeSeq: beforeSeq, limit: pageSize);
     return desc.reversed.toList();
   }
 
@@ -147,7 +148,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   }) {
     final session = _sessionDao.create(
       cardId: card.id,
-      title: existingCount == 0 ? card.name : '${card.name} #${existingCount + 1}',
+      title:
+          existingCount == 0 ? card.name : '${card.name} #${existingCount + 1}',
     );
     _seedGreeting(card, session, greetingIndex);
     if (card.statusEnabled) {
@@ -166,7 +168,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   /// 开场白作为第一条 assistant 消息写入。
   ///
   /// 显式传入 card：build() 阶段还不能访问 state，只能走参数。
-  void _seedGreeting(CharacterCard card, ChatSession session, int greetingIndex) {
+  void _seedGreeting(
+      CharacterCard card, ChatSession session, int greetingIndex) {
     final content = card.greetingAt(greetingIndex);
     if (content.trim().isEmpty) return;
     _messageDao.append(
@@ -192,8 +195,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
 
     // sessions 按 COALESCE(last_message_at, created_at) 倒序，
     // 所以 first 就是最新的那个空会话。
-    final empties =
-        state.sessions.where((s) => s.messageCount == 0).toList();
+    final empties = state.sessions.where((s) => s.messageCount == 0).toList();
     if (empties.isNotEmpty) {
       final target = empties.first;
       if (target.id == state.session?.id) {
@@ -336,7 +338,9 @@ class ChatController extends FamilyNotifier<ChatState, String> {
 
   void loadMoreHistory() {
     final session = state.session;
-    if (session == null || state.messages.isEmpty || !state.hasMoreHistory) return;
+    if (session == null || state.messages.isEmpty || !state.hasMoreHistory) {
+      return;
+    }
     final oldestSeq = state.messages.first.seq;
     final older = _loadPage(session.id, beforeSeq: oldestSeq);
     state = state.copyWith(
@@ -442,13 +446,18 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     // 生成参数优先级：这张卡（卡库长按菜单里设的）> API 配置 > 全局默认。
     // 卡级参数存在独立的 card_generation 表里，不影响角色卡本身的结构。
     final cardGen = ref.read(cardGenerationDaoProvider).byCard(card.id);
-    final effectiveContextLimit = cardGen?.contextLimit ?? settings.contextLimit;
+    final effectiveContextLimit =
+        cardGen?.contextLimit ?? settings.contextLimit;
     final effectiveTemperature =
         cardGen?.temperature ?? apiConfig.temperature ?? settings.temperature;
     final effectiveNarrativeMode =
         cardGen?.narrativeMode ?? settings.narrativeMode;
     final effectiveMaxReply =
         cardGen?.maxReplyLength ?? settings.maxReplyLength;
+    // 主角设定可以按卡关掉：卡自带「用户」的人设时，套上全局姓名会打架。
+    final usePlayerProfile = cardGen?.usePlayerProfile ?? true;
+    final effectiveUserName = usePlayerProfile ? settings.userName : '';
+    final effectiveUserNote = usePlayerProfile ? settings.userNote : '';
     // 状态栏：会话里有快照就用快照，否则回落到角色卡的初始状态。
     // 必须在世界书激活之前算出来：状态值里的 P3 / X2 这类编号本身就是世界书关键词。
     final statusState = session.statusState.isNotEmpty
@@ -498,6 +507,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
       // 单句对话字数上限（0 = 不限）
       maxReplyLength: effectiveMaxReply,
       narrativeMode: effectiveNarrativeMode,
+      userName: effectiveUserName,
+      userNote: effectiveUserNote,
     );
 
     // 占位行：流式期间只更新 content 单列
@@ -606,9 +617,11 @@ class ChatController extends FamilyNotifier<ChatState, String> {
       // 干净就不落库：渲染层拿到空串会立刻返回 null，不用每帧解 JSON
       final auditJson = audit.isClean ? '' : audit.toJsonString();
 
-      final promptTokens =
-          usage?.promptTokens ?? builder.estimator.estimateMessages(payload.map((e) => e['content'] ?? ''));
-      final completionTokens = usage?.completionTokens ?? builder.estimator.estimate(text);
+      final promptTokens = usage?.promptTokens ??
+          builder.estimator
+              .estimateMessages(payload.map((e) => e['content'] ?? ''));
+      final completionTokens =
+          usage?.completionTokens ?? builder.estimator.estimate(text);
       final isEstimated = usage == null;
 
       // 合并模型给出的状态更新。
@@ -651,7 +664,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
         promptTokens: promptTokens,
         completionTokens: completionTokens,
         isEstimated: isEstimated,
-        costMicros: _cost(apiConfig.model, promptTokens, completionTokens, settingsRepo),
+        costMicros: _cost(
+            apiConfig.model, promptTokens, completionTokens, settingsRepo),
         latencyMs: elapsed,
         ttftMs: ttftMs,
         status: 'success',
@@ -662,7 +676,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
       final text = StatusParser.stripForDisplay(buffer.toString());
       final cancelled = e.kind == ApiErrorKind.cancelled;
       final promptTokens = usage?.promptTokens ??
-          builder.estimator.estimateMessages(payload.map((x) => x['content'] ?? ''));
+          builder.estimator
+              .estimateMessages(payload.map((x) => x['content'] ?? ''));
       final completionTokens =
           usage?.completionTokens ?? builder.estimator.estimate(text);
 
@@ -691,7 +706,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
         promptTokens: promptTokens,
         completionTokens: completionTokens,
         isEstimated: usage == null,
-        costMicros: _cost(apiConfig.model, promptTokens, completionTokens, settingsRepo),
+        costMicros: _cost(
+            apiConfig.model, promptTokens, completionTokens, settingsRepo),
         latencyMs: elapsed,
         ttftMs: ttftMs,
         status: cancelled ? 'cancelled' : 'error',
@@ -824,7 +840,6 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     );
     _refreshSessionMeta();
   }
-
 
   void _patchMessage(
     String id, {

@@ -122,8 +122,7 @@ class TrendChart extends StatelessWidget {
                   if (index < 0 || index >= points.length) {
                     return const SizedBox.shrink();
                   }
-                  if (index % labelStep != 0 &&
-                      index != points.length - 1) {
+                  if (index % labelStep != 0 && index != points.length - 1) {
                     return const SizedBox.shrink();
                   }
                   return Padding(
@@ -309,7 +308,8 @@ class SharePie extends StatelessWidget {
                       ),
                       Text(
                         useCost
-                            ? formatMicros(top[i].costMicros, currency: currency)
+                            ? formatMicros(top[i].costMicros,
+                                currency: currency)
                             : '${top[i].requests} 次',
                         style: TextStyle(
                           fontSize: 11,

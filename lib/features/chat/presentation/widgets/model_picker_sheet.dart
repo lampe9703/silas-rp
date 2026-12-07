@@ -44,7 +44,8 @@ Future<void> showModelPickerSheet(
             style: TextStyle(fontSize: 11.5, color: muted),
           ),
           trailing: selected
-              ? Icon(Icons.check_circle_rounded, size: 20, color: scheme.primary)
+              ? Icon(Icons.check_circle_rounded,
+                  size: 20, color: scheme.primary)
               : Icon(Icons.circle_outlined, size: 20, color: scheme.outline),
           onTap: onTap,
         );

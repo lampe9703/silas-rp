@@ -44,8 +44,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   bool _paramNoticeShown = false;
 
   /// 状态栏面板的 key：点消息区任意位置时用它把面板收起来
-  final GlobalKey<StatusPanelState> _statusKey =
-      GlobalKey<StatusPanelState>();
+  final GlobalKey<StatusPanelState> _statusKey = GlobalKey<StatusPanelState>();
 
   @override
   void dispose() {
@@ -122,237 +121,248 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         if (mounted) navigator.pop();
       },
       child: Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: InkWell(
-          onTap: () {
-            // 打开任何弹窗前先释放输入焦点，防止弹窗关闭时焦点还原唤出输入法
-            parkKeyboard(context);
-            _showSessions(context, state, controller);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: InkWell(
+            onTap: () {
+              // 打开任何弹窗前先释放输入焦点，防止弹窗关闭时焦点还原唤出输入法
+              parkKeyboard(context);
+              _showSessions(context, state, controller);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  CharacterAvatar(file: avatarFile, name: card.name, size: 34),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          card.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${state.session?.messageCount ?? 0} 条消息'
+                          '${controller.contextUsageHint.isEmpty ? '' : ' · ${controller.contextUsageHint}'}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.unfold_more_rounded, size: 16),
+                  const SizedBox(width: 6),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            // 在菜单**打开前**就释放输入焦点：菜单路由会抢走焦点，关闭时把焦点
+            // 还原给输入框——那正是「点空白处关弹窗却唤出输入法」的根源。
+            // onTapDown 在指针按下的瞬间触发，早于菜单打开。
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => parkKeyboard(context),
+              child: PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded),
+                onCanceled: () => parkKeyboard(context),
+                onSelected: (value) => _onMenuAction(value, state, controller),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'new', child: Text('新建会话')),
+                  PopupMenuItem(value: 'greeting', child: Text('切换开场白')),
+                  PopupMenuItem(value: 'params', child: Text('生成参数')),
+                  PopupMenuItem(value: 'reasoning', child: Text('查看思考过程')),
+                  PopupMenuItem(value: 'export', child: Text('导出聊天记录')),
+                  PopupMenuItem(value: 'clear', child: Text('清空当前对话')),
+                  PopupMenuItem(value: 'delete', child: Text('删除当前会话')),
+                ],
+              ),
+            ),
+          ],
+        ),
+        body: Stack(
+          children: <Widget>[
+            // 有封面的卡：用封面极度模糊后做背景（iris music 那种氛围感）
+            if (avatarFile != null)
+              Positioned.fill(child: _CoverBackdrop(file: avatarFile)),
+            Column(
               children: [
-                CharacterAvatar(file: avatarFile, name: card.name, size: 34),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        card.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        '${state.session?.messageCount ?? 0} 条消息'
-                        '${controller.contextUsageHint.isEmpty ? '' : ' · ${controller.contextUsageHint}'}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  child: GestureDetector(
+                    // 点消息区任意位置收起状态面板。
+                    // 输入框与顶部标题栏不在这个子树里，天然被排除。
+                    behavior: HitTestBehavior.translucent,
+                    onTap: _collapseStatusPanel,
+                    child: state.messages.isEmpty
+                        ? const EmptyState(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            title: '还没有对话',
+                            description: '在下方输入框说点什么，开始这段角色扮演。',
+                          )
+                        : state.messages.length == 1 &&
+                                !state.messages.first.isUser
+                            // 只有开场白时贴顶显示。
+                            // reverse 列表在内容不足一屏时会贴底排列，表现为开场白挤在
+                            // 输入框上方；这里单独渲染成顶部的普通滚动内容，符合「开场白
+                            // 在聊天区顶部」的预期。开始对话（≥2 条）后回到正常反向列表，
+                            // 开场白自然成为最上面那条。用户首条发言仍走正常贴底逻辑。
+                            ? SingleChildScrollView(
+                                padding:
+                                    const EdgeInsets.only(top: 8, bottom: 8),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    MessageBubble(
+                                      message: state.messages.first,
+                                      card: card,
+                                      cardAvatar: avatarFile,
+                                      userName: ref
+                                          .watch(appSettingsProvider)
+                                          .userName,
+                                      onTapAudit: () =>
+                                          _showAudit(state.messages.first),
+                                      onLongPress: () => _showMessageActions(
+                                        context,
+                                        state.messages.first,
+                                        state,
+                                        controller,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.builder(
+                                controller: _scrollController,
+                                reverse: true,
+                                padding:
+                                    const EdgeInsets.only(top: 8, bottom: 8),
+                                itemCount: state.messages.length + 1,
+                                itemBuilder: (context, index) {
+                                  if (index == state.messages.length) {
+                                    return _buildTopLoader(state, controller);
+                                  }
+                                  final message = state.messages[
+                                      state.messages.length - 1 - index];
+                                  return MessageBubble(
+                                    message: message,
+                                    card: card,
+                                    cardAvatar: avatarFile,
+                                    userName:
+                                        ref.watch(appSettingsProvider).userName,
+                                    onTapAudit: () => _showAudit(message),
+                                    onLongPress: () => _showMessageActions(
+                                      context,
+                                      message,
+                                      state,
+                                      controller,
+                                    ),
+                                  );
+                                },
+                              ),
                   ),
                 ),
-                const Icon(Icons.unfold_more_rounded, size: 16),
-                const SizedBox(width: 6),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          // 在菜单**打开前**就释放输入焦点：菜单路由会抢走焦点，关闭时把焦点
-          // 还原给输入框——那正是「点空白处关弹窗却唤出输入法」的根源。
-          // onTapDown 在指针按下的瞬间触发，早于菜单打开。
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => parkKeyboard(context),
-            child: PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded),
-              onCanceled: () => parkKeyboard(context),
-              onSelected: (value) => _onMenuAction(value, state, controller),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'new', child: Text('新建会话')),
-                PopupMenuItem(
-                    value: 'greeting', child: Text('切换开场白')),
-                PopupMenuItem(value: 'params', child: Text('生成参数')),
-                PopupMenuItem(value: 'reasoning', child: Text('查看思考过程')),
-                PopupMenuItem(value: 'export', child: Text('导出聊天记录')),
-                PopupMenuItem(value: 'clear', child: Text('清空当前对话')),
-                PopupMenuItem(value: 'delete', child: Text('删除当前会话')),
-              ],
-            ),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: <Widget>[
-          // 有封面的卡：用封面极度模糊后做背景（iris music 那种氛围感）
-          if (avatarFile != null)
-            Positioned.fill(child: _CoverBackdrop(file: avatarFile)),
-          Column(
-            children: [
-          Expanded(
-            child: GestureDetector(
-              // 点消息区任意位置收起状态面板。
-              // 输入框与顶部标题栏不在这个子树里，天然被排除。
-              behavior: HitTestBehavior.translucent,
-              onTap: _collapseStatusPanel,
-              child: state.messages.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      title: '还没有对话',
-                      description: '在下方输入框说点什么，开始这段角色扮演。',
-                    )
-                  : state.messages.length == 1 && !state.messages.first.isUser
-                      // 只有开场白时贴顶显示。
-                      // reverse 列表在内容不足一屏时会贴底排列，表现为开场白挤在
-                      // 输入框上方；这里单独渲染成顶部的普通滚动内容，符合「开场白
-                      // 在聊天区顶部」的预期。开始对话（≥2 条）后回到正常反向列表，
-                      // 开场白自然成为最上面那条。用户首条发言仍走正常贴底逻辑。
-                      ? SingleChildScrollView(
-                          padding: const EdgeInsets.only(top: 8, bottom: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              MessageBubble(
-                                message: state.messages.first,
-                                card: card,
-                                cardAvatar: avatarFile,
-                                onTapAudit: () =>
-                                    _showAudit(state.messages.first),
-                                onLongPress: () => _showMessageActions(
-                                  context,
-                                  state.messages.first,
-                                  state,
-                                  controller,
+                if (state.error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                    child: GlassSurface(
+                      radius: 14,
+                      blur: 14,
+                      lift: 0.5,
+                      tint: const Color(0xFFD9636B).withOpacity(0.10),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(Icons.info_outline_rounded,
+                              size: 15, color: Color(0xFFD9636B)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            // 报错原文常是排查中转站问题的唯一线索（上游 message、
+                            // 状态码、HTML 标题等），必须能选中或一键带走。
+                            child: SelectableText(
+                              state.error!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.45,
+                                color: GlassPalette.inkOf(
+                                  Theme.of(context).brightness,
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          reverse: true,
-                          padding: const EdgeInsets.only(top: 8, bottom: 8),
-                          itemCount: state.messages.length + 1,
-                          itemBuilder: (context, index) {
-                            if (index == state.messages.length) {
-                              return _buildTopLoader(state, controller);
-                            }
-                            final message =
-                                state.messages[state.messages.length - 1 - index];
-                            return MessageBubble(
-                              message: message,
-                              card: card,
-                              cardAvatar: avatarFile,
-                              onTapAudit: () => _showAudit(message),
-                              onLongPress: () => _showMessageActions(
-                                context,
-                                message,
-                                state,
-                                controller,
-                              ),
-                            );
-                          },
-                        ),
-            ),
-          ),
-          if (state.error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-              child: GlassSurface(
-                radius: 14,
-                blur: 14,
-                lift: 0.5,
-                tint: const Color(0xFFD9636B).withOpacity(0.10),
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: <Widget>[
-                    const Icon(Icons.info_outline_rounded,
-                        size: 15, color: Color(0xFFD9636B)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      // 报错原文常是排查中转站问题的唯一线索（上游 message、
-                      // 状态码、HTML 标题等），必须能选中或一键带走。
-                      child: SelectableText(
-                        state.error!,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          height: 1.45,
-                          color: GlassPalette.inkOf(
-                            Theme.of(context).brightness,
+                          IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 15),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: '复制报错',
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: state.error!),
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('报错信息已复制'),
+                                  duration: Duration(seconds: 1),
+                                ),
+                              );
+                            },
                           ),
-                        ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: '关闭',
+                            onPressed: controller.clearError,
+                          ),
+                        ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 15),
-                      visualDensity: VisualDensity.compact,
-                      tooltip: '复制报错',
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: state.error!),
-                        );
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('报错信息已复制'),
-                            duration: Duration(seconds: 1),
-                          ),
-                        );
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                      visualDensity: VisualDensity.compact,
-                      tooltip: '关闭',
-                      onPressed: controller.clearError,
-                    ),
-                  ],
+                  ),
+                // 只要卡片开了状态栏就渲染面板。
+                //
+                // 以前这里还要求 statusState 非空，于是下面几种情况整块面板直接消失，
+                // 看起来就是「状态栏时不时不见」：
+                //   · 作者只写了状态栏模板、没写初始状态（种子为空）
+                //   · 老会话的 status_state 是 '{}'，且卡片的初始状态/模板都空
+                //   · 本次回复没有可解析的状态块，状态一直没被写进去
+                // 没数据时面板自己会给占位（模板骨架 / 未设定），不会误导成「已关闭」。
+                if (card.statusEnabled)
+                  StatusPanel(
+                    key: _statusKey,
+                    status:
+                        state.session?.statusState ?? const <String, dynamic>{},
+                    template: card.statusTemplate,
+                  ),
+                ChatInputBar(
+                  controller: _inputController,
+                  focusNode: _focusNode,
+                  isStreaming: state.isStreaming,
+                  modelLabel: controller.resolveApiConfig()?.model ?? '未配置',
+                  onTapModel: () =>
+                      showModelPickerSheet(context, ref, controller),
+                  onStop: controller.stop,
+                  onSend: () async {
+                    final text = _inputController.text;
+                    if (text.trim().isEmpty) return;
+                    _inputController.clear();
+                    await controller.send(text);
+                  },
                 ),
-              ),
+              ],
             ),
-          // 只要卡片开了状态栏就渲染面板。
-          //
-          // 以前这里还要求 statusState 非空，于是下面几种情况整块面板直接消失，
-          // 看起来就是「状态栏时不时不见」：
-          //   · 作者只写了状态栏模板、没写初始状态（种子为空）
-          //   · 老会话的 status_state 是 '{}'，且卡片的初始状态/模板都空
-          //   · 本次回复没有可解析的状态块，状态一直没被写进去
-          // 没数据时面板自己会给占位（模板骨架 / 未设定），不会误导成「已关闭」。
-          if (card.statusEnabled)
-            StatusPanel(
-              key: _statusKey,
-              status: state.session?.statusState ?? const <String, dynamic>{},
-              template: card.statusTemplate,
-            ),
-              ChatInputBar(
-                controller: _inputController,
-                focusNode: _focusNode,
-                isStreaming: state.isStreaming,
-                modelLabel: controller.resolveApiConfig()?.model ?? '未配置',
-                onTapModel: () => showModelPickerSheet(context, ref, controller),
-                onStop: controller.stop,
-                onSend: () async {
-                  final text = _inputController.text;
-                  if (text.trim().isEmpty) return;
-                  _inputController.clear();
-                  await controller.send(text);
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -436,7 +446,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.description_outlined, size: 20),
-                title: const Text('导出为 Markdown', style: TextStyle(fontSize: 14)),
+                title:
+                    const Text('导出为 Markdown', style: TextStyle(fontSize: 14)),
                 subtitle: Text(
                   '可读文本，按时间排列，适合存档或分享',
                   style: TextStyle(fontSize: 11.5, color: faint),
@@ -831,7 +842,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  Future<void> _editMessage(ChatMessage message, ChatController controller) async {
+  Future<void> _editMessage(
+      ChatMessage message, ChatController controller) async {
     parkKeyboard(context);
     final textController = TextEditingController(text: message.content);
     final result = await showDialog<String>(
@@ -883,7 +895,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  Future<void> _showGreetings(ChatState state, ChatController controller) async {
+  Future<void> _showGreetings(
+      ChatState state, ChatController controller) async {
     parkKeyboard(context);
     final card = state.card;
     if (card == null) return;
@@ -964,8 +977,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final open = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('生成参数已改为按角色卡设置',
-            style: TextStyle(fontSize: 16)),
+        title: const Text('生成参数已改为按角色卡设置', style: TextStyle(fontSize: 16)),
         content: const Text(
           '叙述视角、温度、上下文上限、单次回复上限，现在都在角色卡菜单里调整'
           '（在卡库长按封面即可打开「生成参数」）。\n\n'

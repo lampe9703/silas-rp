@@ -49,8 +49,9 @@ class StatsState {
         logs: logs ?? this.logs,
         hasMoreLogs: hasMoreLogs ?? this.hasMoreLogs,
         loading: loading ?? this.loading,
-        detailFilterModel:
-            clearModelFilter ? null : (detailFilterModel ?? this.detailFilterModel),
+        detailFilterModel: clearModelFilter
+            ? null
+            : (detailFilterModel ?? this.detailFilterModel),
       );
 }
 

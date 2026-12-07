@@ -8,6 +8,19 @@ allprojects {
     }
 }
 
+// 有些插件在自己的 build.gradle 里另起 buildscript（webview_flutter_android
+// 就带了一份 AGP 8.0 的 classpath），那份仓库列表只写了 google()/mavenCentral()，
+// 直连 dl.google.com 在本机经常超时。这里给所有子项目的 buildscript 也补上镜像。
+subprojects {
+    buildscript {
+        repositories {
+            maven { url 'https://maven.aliyun.com/repository/google' }
+            maven { url 'https://maven.aliyun.com/repository/public' }
+            maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        }
+    }
+}
+
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"

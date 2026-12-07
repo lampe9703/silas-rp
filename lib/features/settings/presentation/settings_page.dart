@@ -155,6 +155,7 @@ class SettingsPage extends ConsumerWidget {
     parkKeyboard(context);
     Navigator.of(context).push(glassPageRoute<void>(page));
   }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider);
@@ -199,7 +200,8 @@ class SettingsPage extends ConsumerWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded, size: 18),
-                  onTap: () => _pushPage(context, ApiConfigEditPage(configId: config.id)),
+                  onTap: () => _pushPage(
+                      context, ApiConfigEditPage(configId: config.id)),
                 ),
               const Divider(height: 1),
               ListTile(
@@ -374,6 +376,15 @@ class _PromptSettingsCard extends ConsumerWidget {
       subtitle: '第一人称与第三人称各自独立，用哪套由卡片的「叙述视角」决定。',
       padding: EdgeInsets.zero,
       children: <Widget>[
+        _PlayerProfileBlock(
+          name: settings.userName,
+          note: settings.userNote,
+          onSave: (name, note) {
+            notifier.setUserName(name);
+            notifier.setUserNote(note);
+          },
+        ),
+        const Divider(height: 1, indent: 16, endIndent: 16),
         _PromptBlock(
           title: '第一人称系统提示词',
           hint: '角色以「我」叙述，代替角色名作主语',
@@ -400,6 +411,224 @@ class _PromptSettingsCard extends ConsumerWidget {
             value: settings.adultPrompt,
             defaultText: PromptBuilder.adultPrompt,
             onSave: notifier.setAdultPrompt,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 主角设定：姓名 + 补充。
+///
+/// 姓名不只用于气泡替换（`{{user}}` / `user` → 名字），还会进系统提示词
+/// （「用户扮演的角色叫 X」），所以放在提示词卡片最前面 —— 它决定「用户」
+/// 这个词到底指谁。补充设定整段追加进系统提示词，用来写性别、年龄、外貌这些
+/// 卡片作者不知道、但每次对话都要成立的信息。
+///
+/// 交互与下面的提示词块保持一致：默认收起，点标题展开。
+/// 收起是必要的 —— 两个输入框常驻会把整张卡片撑得很高，和周围的列表
+/// 完全不是一个密度。
+class _PlayerProfileBlock extends StatefulWidget {
+  const _PlayerProfileBlock({
+    required this.name,
+    required this.note,
+    required this.onSave,
+  });
+
+  final String name;
+  final String note;
+  final void Function(String name, String note) onSave;
+
+  @override
+  State<_PlayerProfileBlock> createState() => _PlayerProfileBlockState();
+}
+
+class _PlayerProfileBlockState extends State<_PlayerProfileBlock> {
+  late final TextEditingController _name;
+  late final TextEditingController _note;
+  bool _expanded = false;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.name);
+    _note = TextEditingController(text: widget.note);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlayerProfileBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_dirty) return;
+    if (oldWidget.name != widget.name) _name.text = widget.name;
+    if (oldWidget.note != widget.note) _note.text = widget.note;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    widget.onSave(_name.text.trim(), _note.text.trim());
+    setState(() => _dirty = false);
+    parkKeyboard(context);
+    showToast(context, '主角设定已保存');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final customized =
+        widget.name.trim().isNotEmpty || widget.note.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        GestureDetector(
+          onTap: () => setState(() => _expanded = !_expanded),
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          const Text(
+                            '主角设定',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          const SizedBox(width: 6),
+                          if (customized)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primary.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '已设置',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  height: 1.4,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                          if (_dirty)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Text(
+                                '未保存',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: scheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        customized
+                            ? '主角：${widget.name.isEmpty ? '未填姓名' : widget.name}'
+                            : '气泡里的 {{user}} 与 user 显示成主角姓名，并写进系统提示词',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.4,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_expanded) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              controller: _name,
+              onChanged: (_) {
+                if (!_dirty) setState(() => _dirty = true);
+              },
+              textInputAction: TextInputAction.next,
+              style: const TextStyle(fontSize: 12.5, height: 1.5),
+              decoration: InputDecoration(
+                labelText: '主角姓名',
+                hintText: '例如：林深',
+                border: const OutlineInputBorder(),
+                isDense: true,
+                labelStyle: const TextStyle(fontSize: 12),
+                floatingLabelStyle: const TextStyle(fontSize: 12),
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              controller: _note,
+              minLines: 3,
+              maxLines: 8,
+              onChanged: (_) {
+                if (!_dirty) setState(() => _dirty = true);
+              },
+              style: const TextStyle(fontSize: 12.5, height: 1.5),
+              decoration: InputDecoration(
+                labelText: '补充设定（可选）',
+                hintText: '性别、年龄、外貌……会整段追加进系统提示词',
+                border: const OutlineInputBorder(),
+                isDense: true,
+                labelStyle: const TextStyle(fontSize: 12),
+                floatingLabelStyle: const TextStyle(fontSize: 12),
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              children: <Widget>[
+                FilledButton.tonal(
+                  onPressed: _dirty ? _save : null,
+                  child: const Text('保存'),
+                ),
+              ],
+            ),
           ),
         ],
       ],
@@ -629,8 +858,7 @@ class _ColorFieldState extends State<_ColorField> {
   void didUpdateWidget(_ColorField oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 外部值变化（例如恢复默认）时同步输入框
-    if (oldWidget.value != widget.value &&
-        _controller.text != widget.value) {
+    if (oldWidget.value != widget.value && _controller.text != widget.value) {
       _controller.text = widget.value;
     }
   }

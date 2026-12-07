@@ -15,9 +15,7 @@ class AboutPage extends ConsumerStatefulWidget {
     try {
       final info = await PackageInfo.fromPlatform();
       final build = info.buildNumber.trim();
-      return build.isEmpty
-          ? info.version
-          : '${info.version}（$build）';
+      return build.isEmpty ? info.version : '${info.version}（$build）';
     } catch (_) {
       return '未知';
     }
@@ -106,7 +104,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 const SizedBox(height: 4),
                 Text(
                   _version.isEmpty ? '版本 …' : '版本 $_version',
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  style:
+                      TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -116,22 +115,22 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             context,
             '这是什么',
             '一个纯本地的 AI 角色扮演前端「壳程序」。应用本身不内置任何模型、不提供任何 API Key、'
-            '也不内置角色卡——所有 AI 能力由你接入自己的 OpenAI 兼容服务，所有角色卡由你导入或编写。',
+                '也不内置角色卡——所有 AI 能力由你接入自己的 OpenAI 兼容服务，所有角色卡由你导入或编写。',
           ),
           _block(
             context,
             '数据与隐私',
             '角色卡、会话、消息、统计数据全部存储在本机 SQLite 数据库；'
-            'API Key 存放在系统安全存储（iOS Keychain / Android Keystore）。'
-            '应用不设后端，不上传任何数据，也不含任何统计埋点。'
-            '唯一的网络请求是你主动发起的、指向你自己配置的 API 地址。',
+                'API Key 存放在系统安全存储（iOS Keychain / Android Keystore）。'
+                '应用不设后端，不上传任何数据，也不含任何统计埋点。'
+                '唯一的网络请求是你主动发起的、指向你自己配置的 API 地址。',
           ),
           _block(
             context,
             '角色卡格式',
             '兼容 SillyTavern Character Card V1 / V2 / V3。'
-            'PNG 角色卡从 tEXt 块（keyword 为 chara 或 ccv3）中读取 base64 JSON；'
-            '也支持直接导入 JSON。导出的 PNG 会把数据写回 tEXt，可直接被 SillyTavern 读取。',
+                'PNG 角色卡从 tEXt 块（keyword 为 chara 或 ccv3）中读取 base64 JSON；'
+                '也支持直接导入 JSON。导出的 PNG 会把数据写回 tEXt，可直接被 SillyTavern 读取。',
           ),
           _licenseEntry(context),
           const SizedBox(height: 8),

@@ -55,7 +55,8 @@ class CardExportService {
   }) async {
     if (avatarBytes == null || !PngCodec.isPng(avatarBytes)) return null;
     final payload = base64.encode(
-      utf8.encode(jsonEncode(card.toTavernJson(extraExtensions: extraExtensions))),
+      utf8.encode(
+          jsonEncode(card.toTavernJson(extraExtensions: extraExtensions))),
     );
     final embedded = PngCodec.embedText(
       avatarBytes,
@@ -72,11 +73,8 @@ class CardExportService {
   /// 导出全部角色卡为一个 JSON 文件
   Future<File> exportAll(List<CharacterCard> cards) async {
     final dir = await _exportDir();
-    final stamp = DateTime.now()
-        .toIso8601String()
-        .replaceAll(':', '-')
-        .split('.')
-        .first;
+    final stamp =
+        DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
     final file = File(p.join(dir.path, 'characters_$stamp.json'));
     final payload = cards.map((c) => c.toTavernJson()).toList();
     await file.writeAsString(

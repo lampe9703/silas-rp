@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/utils/ids.dart';
@@ -141,7 +141,9 @@ class CardImportService {
       var normalized = text.replaceAll(RegExp(r'\s'), '');
       normalized = normalized.replaceAll('-', '+').replaceAll('_', '/');
       final padding = normalized.length % 4;
-      if (padding != 0) normalized = normalized.padRight(normalized.length + 4 - padding, '=');
+      if (padding != 0) {
+        normalized = normalized.padRight(normalized.length + 4 - padding, '=');
+      }
       final bytes = base64.decode(normalized);
       final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
@@ -161,7 +163,8 @@ class CardImportService {
     final data = (json['data'] is Map)
         ? Map<String, dynamic>.from(json['data'] as Map)
         : json;
-    final isV2 = spec.contains('v2') || spec.contains('v3') || json['data'] is Map;
+    final isV2 =
+        spec.contains('v2') || spec.contains('v3') || json['data'] is Map;
 
     // 幻梦的私有配置：PNG/JSON 里塞在 cus_data，接口导出时包在 role/role_data 里。
     // 通用卡模式刻意忽略它，只认标准字段。
@@ -195,8 +198,10 @@ class CardImportService {
     var statusTemplate = (status['template'] as String?) ?? '';
     var initial = statusInitial;
     if (status.isEmpty && statusFromHuanmeng) {
-      initial = _parseStatusLines(_firstString(conf, const ['status_block_init']));
-      statusTemplate = _braceTemplate(_firstString(conf, const ['status_block']));
+      initial =
+          _parseStatusLines(_firstString(conf, const ['status_block_init']));
+      statusTemplate =
+          _braceTemplate(_firstString(conf, const ['status_block']));
       statusRules = _firstString(conf, const ['status_block_rule']);
     }
 
@@ -241,7 +246,8 @@ class CardImportService {
         const ['post_history_instructions', 'postHistoryInstructions'],
       ),
       creator: _firstString(data, const ['creator', 'created_by']),
-      cardVersion: _firstString(data, const ['character_version', 'characterVersion']),
+      cardVersion:
+          _firstString(data, const ['character_version', 'characterVersion']),
       source: source,
       spec: isV2 ? 'v2' : 'v1',
       rawJson: jsonEncode(json),
@@ -252,10 +258,8 @@ class CardImportService {
         ..._stringList(conf['sub_tags']),
         ..._stringList(conf['tags']),
       }.toList(),
-      alternateGreetings: alternateGreetings
-          .where((e) => e.trim().isNotEmpty)
-          .toSet()
-          .toList(),
+      alternateGreetings:
+          alternateGreetings.where((e) => e.trim().isNotEmpty).toSet().toList(),
       worldBook: _worldEntriesFrom(conf, data, extensions),
       statusEnabled: statusEnabled,
       statusFormat: statusFormat,
@@ -378,8 +382,10 @@ class CardImportService {
     final buffer = StringBuffer();
     for (final item in list) {
       if (item is! Map) continue;
-      final user = _firstString(Map<String, dynamic>.from(item), const ['user']);
-      final char = _firstString(Map<String, dynamic>.from(item), const ['char']);
+      final user =
+          _firstString(Map<String, dynamic>.from(item), const ['user']);
+      final char =
+          _firstString(Map<String, dynamic>.from(item), const ['char']);
       if (user.trim().isEmpty && char.trim().isEmpty) continue;
       if (buffer.isNotEmpty) buffer.writeln('<START>');
       if (user.trim().isNotEmpty) buffer.writeln('{{user}}: $user');
@@ -446,4 +452,3 @@ class CardImportService {
     return const <String>[];
   }
 }
-

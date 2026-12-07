@@ -38,12 +38,14 @@ class _DataManagePageState extends ConsumerState<DataManagePage> {
             children: [
               ListTile(
                 title: const Text('角色卡', style: TextStyle(fontSize: 14)),
-                trailing: Text('$cardCount', style: const TextStyle(fontSize: 14)),
+                trailing:
+                    Text('$cardCount', style: const TextStyle(fontSize: 14)),
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 title: const Text('调用记录', style: TextStyle(fontSize: 14)),
-                trailing: Text('$logCount', style: const TextStyle(fontSize: 14)),
+                trailing:
+                    Text('$logCount', style: const TextStyle(fontSize: 14)),
               ),
             ],
           ),
@@ -85,9 +87,7 @@ class _DataManagePageState extends ConsumerState<DataManagePage> {
                   '跨角色卡复用的通用条目，单独备份成 JSON',
                   style: TextStyle(fontSize: 11.5),
                 ),
-                onTap: _busy
-                    ? null
-                    : () => exportWorldSnippets(context, ref),
+                onTap: _busy ? null : () => exportWorldSnippets(context, ref),
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
@@ -97,9 +97,7 @@ class _DataManagePageState extends ConsumerState<DataManagePage> {
                   '同名条目会自动跳过；不影响已有角色卡',
                   style: TextStyle(fontSize: 11.5),
                 ),
-                onTap: _busy
-                    ? null
-                    : () => importWorldSnippets(context, ref),
+                onTap: _busy ? null : () => importWorldSnippets(context, ref),
               ),
             ],
           ),
