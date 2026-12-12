@@ -37,17 +37,21 @@ class _HomeShellState extends ConsumerState<HomeShell>
     value: 1,
   );
 
-  /// 按枚举顺序固定，保证调整导航顺序时页面状态不丢失
-  late final List<Widget> _pages = <Widget>[
-    const CharacterLibraryPage(),
-    const StatsPage(),
-    CardEditorPage(
-      embedded: true,
-      // 编辑页按返回且已无可收起内容时，回到角色卡仓库
-      onLeave: () => _selectTab(AppTab.characters),
-    ),
-    const SettingsPage(),
-  ];
+  /// 按枚举顺序固定，保证调整导航顺序时页面状态不丢失。
+  ///
+  /// 每次 build 重新生成列表（State 按位置/类型复用，不会丢）；
+  /// 这样编辑页能拿到「当前是否在前台」，非前台时不拦返回键。
+  List<Widget> _buildPages() => <Widget>[
+        const CharacterLibraryPage(),
+        const StatsPage(),
+        CardEditorPage(
+          embedded: true,
+          active: _current == AppTab.editor,
+          // 编辑页按返回且已无可收起内容时，回到角色卡仓库
+          onLeave: () => _selectTab(AppTab.characters),
+        ),
+        const SettingsPage(),
+      ];
 
   @override
   void dispose() {
@@ -90,6 +94,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
       canPop: _current == AppTab.characters,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        // 编辑 Tab 的返回由编辑页自己处理（先收起、再离开）。
+        // 同一路由下所有 PopScope 都会收到回调，这里不跳过的话，
+        // 第一下收起的同时就被切回仓库了。
+        if (_current == AppTab.editor) return;
         _selectTab(AppTab.characters);
       },
       child: Scaffold(
@@ -107,7 +115,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 curve: Curves.easeOutCubic,
                 reverseCurve: Curves.easeInCubic,
               ),
-              child: IndexedStack(index: index, children: _pages),
+              child: IndexedStack(index: index, children: _buildPages()),
             ),
             Positioned(
               left: 16,

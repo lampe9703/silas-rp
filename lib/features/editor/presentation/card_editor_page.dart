@@ -39,6 +39,7 @@ class CardEditorPage extends ConsumerStatefulWidget {
     super.key,
     this.cardId,
     this.embedded = false,
+    this.active = true,
     this.onLeave,
   });
 
@@ -46,6 +47,13 @@ class CardEditorPage extends ConsumerStatefulWidget {
 
   /// 作为底部导航的 Tab 使用时为 true：不显示返回按钮，保存后不 pop
   final bool embedded;
+
+  /// 是否正显示在前台。
+  ///
+  /// IndexedStack 会把这个页面一直挂在路由树里，PopScope 也一直注册着。
+  /// 若不分前台后台一律 canPop:false，角色卡仓库里按返回会被这里吃掉
+  /// （表现为「返回没反应」）。所以只有当前 Tab 就是编辑页时才拦截。
+  final bool active;
 
   /// Tab 模式下「正式返回」要做什么（切回角色卡仓库）。
   /// 编辑页自己无法切 Tab，交给 HomeShell。
@@ -723,48 +731,55 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
       // 始终拦截返回，做成两段式：
       // 第一下先收起所有展开的分区/世界书条目（编辑页很长，直接退回列表
       // 容易误触），第二下才真正离开。右侧的「收起全部」按钮因此移除。
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (_hasExpandedSections) {
-          _collapseAllSections();
-          return;
-        }
-        // Tab 模式：内容随 Tab 保活不会丢，直接交给 HomeShell 切回仓库。
-        if (widget.embedded) {
-          widget.onLeave?.call();
-          return;
-        }
-        // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
-        // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
-        final changes = _baselineReady ? _describeChanges() : const <String>[];
-        // 只认「内容和基线不同」这一个判据。
-        //
-        // 以前是 `!_dirty && changes.isEmpty`，等于只要 _dirty 被置上就一定拦。
-        // 但 _dirty 会被输入法的 composing 事件、控件重建时的程序化回填误置，
-        // 于是出现「只点了一下输入框、什么都没改，退出却弹未保存」。
-        // 快照对比才是准的：真改了内容一定进 changes，没改就一定为空。
-        // _dirty 只在基线还没建立时兜底（那时无法比较）。
-        final contentChanged = changes.isNotEmpty;
-        final untrackedChange = !_baselineReady && _dirty;
-        if (!contentChanged && !untrackedChange) {
-          _leaveEditor();
-          return;
-        }
-        final blocks = _buildChangeBlocks();
-        final ok = await showConfirmDialog(
-          context,
-          title: '放弃修改？',
-          message: changes.isEmpty
-              ? '当前编辑内容尚未保存，离开后将丢失。'
-              : '本次改动（${changes.length} 项）',
-          content:
-              changes.isEmpty ? null : _buildDiscardContent(changes, blocks),
-          confirmText: '放弃',
-          danger: true,
-        );
-        if (ok && context.mounted) _leaveEditor();
-      },
+      //
+      // 只有 active 时才拦：IndexedStack 里非前台页面同样会注册 PopScope，
+      // 不区分的话会把角色卡仓库的返回键一起吃掉。
+      canPop: !widget.active,
+      onPopInvokedWithResult: !widget.active
+          ? null
+          : (didPop, _) async {
+              if (didPop) return;
+              if (_hasExpandedSections) {
+                _collapseAllSections();
+                return;
+              }
+              // Tab 模式：内容随 Tab 保活不会丢，直接交给 HomeShell 切回仓库。
+              if (widget.embedded) {
+                widget.onLeave?.call();
+                return;
+              }
+              // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
+              // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
+              final changes =
+                  _baselineReady ? _describeChanges() : const <String>[];
+              // 只认「内容和基线不同」这一个判据。
+              //
+              // 以前是 `!_dirty && changes.isEmpty`，等于只要 _dirty 被置上就一定拦。
+              // 但 _dirty 会被输入法的 composing 事件、控件重建时的程序化回填误置，
+              // 于是出现「只点了一下输入框、什么都没改，退出却弹未保存」。
+              // 快照对比才是准的：真改了内容一定进 changes，没改就一定为空。
+              // _dirty 只在基线还没建立时兜底（那时无法比较）。
+              final contentChanged = changes.isNotEmpty;
+              final untrackedChange = !_baselineReady && _dirty;
+              if (!contentChanged && !untrackedChange) {
+                _leaveEditor();
+                return;
+              }
+              final blocks = _buildChangeBlocks();
+              final ok = await showConfirmDialog(
+                context,
+                title: '放弃修改？',
+                message: changes.isEmpty
+                    ? '当前编辑内容尚未保存，离开后将丢失。'
+                    : '本次改动（${changes.length} 项）',
+                content: changes.isEmpty
+                    ? null
+                    : _buildDiscardContent(changes, blocks),
+                confirmText: '放弃',
+                danger: true,
+              );
+              if (ok && context.mounted) _leaveEditor();
+            },
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: !widget.embedded,
