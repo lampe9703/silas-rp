@@ -188,6 +188,8 @@ class CharacterRepository {
         card = card.copyWith(avatarPath: rel);
       }
       _dao.save(card);
+      // PNG 卡是酒馆最常见的导出格式，生成参数同样要还原
+      _restoreGeneration(card);
       return const ImportOutcome(imported: 1);
     } catch (e) {
       return ImportOutcome(failed: 1, failures: <String>[fileName ?? '$e']);

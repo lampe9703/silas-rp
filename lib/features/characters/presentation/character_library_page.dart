@@ -172,38 +172,14 @@ class _CharacterLibraryPageState extends ConsumerState<CharacterLibraryPage> {
     );
   }
 
-  /// 先选来源：普通模式（酒馆通用卡）还是高级模式（幻梦卡）
-  Future<void> _chooseImport() async {
-    final flavor = await showModalBottomSheet<CardImportFlavor>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.style_outlined),
-              title: const Text('普通模式导入'),
-              subtitle: const Text('酒馆通用卡：Character Card V1 / V2 / V3'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(CardImportFlavor.tavern),
-            ),
-            ListTile(
-              leading: const Icon(Icons.dashboard_customize_outlined),
-              title: const Text('高级模式导入'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(CardImportFlavor.huanmeng),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (flavor == null || !mounted) return;
-    await _import(flavor);
-  }
+  /// 导入：只保留酒馆通用卡（Character Card V1 / V2 / V3）。
+  ///
+  /// 不再区分普通/高级模式——两者最终都落到同一套解析器，
+  /// 多一步选择只会让用户犹豫。点按钮直接打开文件选择。
+  Future<void> _chooseImport() => _import();
 
-  Future<void> _import(CardImportFlavor flavor) async {
+  Future<void> _import() async {
+    const flavor = CardImportFlavor.tavern;
     setState(() => _importing = true);
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -250,10 +226,9 @@ class _CharacterLibraryPageState extends ConsumerState<CharacterLibraryPage> {
 
       ref.read(characterListProvider.notifier).refresh();
       if (!mounted) return;
-      final mode = flavor == CardImportFlavor.tavern ? '酒馆卡' : '幻梦卡';
       final message = failed == 0
-          ? '成功按$mode导入 $imported 张角色卡'
-          : '按$mode导入：成功 $imported 张，失败 $failed 张（${failures.take(2).join('、')}）';
+          ? '成功导入 $imported 张角色卡'
+          : '导入：成功 $imported 张，失败 $failed 张（${failures.take(2).join('、')}）';
       showToast(context, message);
     } catch (e) {
       if (mounted) showToast(context, '导入失败：$e');
