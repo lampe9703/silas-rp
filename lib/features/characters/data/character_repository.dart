@@ -244,7 +244,13 @@ class CharacterRepository {
 
   Future<String> exportAll() async {
     final all = _dao.list(limit: 100000);
-    final file = await _exporter.exportAll(all);
+    // 批量导出同样带上每张卡的生成参数，导入端才能原样还原
+    final extras = <String, Map<String, dynamic>>{};
+    for (final card in all) {
+      final ext = _generationExtension(card);
+      if (ext != null) extras[card.id] = ext;
+    }
+    final file = await _exporter.exportAll(all, extraExtensions: extras);
     return file.path;
   }
 }

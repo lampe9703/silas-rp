@@ -154,6 +154,11 @@ class SettingsRepository {
     }
     final now = nowMs();
     final saved = config.copyWith(keyRef: keyRef, updatedAt: now);
+    // 先让位再写入：新配置勾了「设为默认」时，旧默认必须先取消，
+    // 否则 upsert 会撞上「同时只能有一个默认」的唯一索引直接报错。
+    if (saved.isDefault) {
+      _apiConfigDao.clearDefaultExcept(saved.id);
+    }
     _apiConfigDao.save(saved);
     if (saved.isDefault) {
       _apiConfigDao.setDefault(saved.id);

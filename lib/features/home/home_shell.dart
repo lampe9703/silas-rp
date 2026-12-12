@@ -38,11 +38,15 @@ class _HomeShellState extends ConsumerState<HomeShell>
   );
 
   /// 按枚举顺序固定，保证调整导航顺序时页面状态不丢失
-  late final List<Widget> _pages = const <Widget>[
-    CharacterLibraryPage(),
-    StatsPage(),
-    CardEditorPage(embedded: true),
-    SettingsPage(),
+  late final List<Widget> _pages = <Widget>[
+    const CharacterLibraryPage(),
+    const StatsPage(),
+    CardEditorPage(
+      embedded: true,
+      // 编辑页按返回且已无可收起内容时，回到角色卡仓库
+      onLeave: () => _selectTab(AppTab.characters),
+    ),
+    const SettingsPage(),
   ];
 
   @override

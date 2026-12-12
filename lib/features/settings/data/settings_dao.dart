@@ -133,6 +133,18 @@ ON CONFLICT(id) DO UPDATE SET
     });
   }
 
+  /// 只清掉除 [id] 之外的默认标记。
+  ///
+  /// 必须在 upsert **之前**调用：表上有「同时只能有一个默认」的部分唯一索引，
+  /// 先写新默认会直接撞索引，用户看到的就是「请先取消原来那项的默认」。
+  /// 先让位、再写入，才能做到「选新的自动取消旧的」。
+  void clearDefaultExcept(String id) {
+    _db.execute(
+      'UPDATE api_configs SET is_default = 0 WHERE is_default = 1 AND id != ?',
+      [id],
+    );
+  }
+
   void delete(String id) {
     _db.execute('DELETE FROM api_configs WHERE id = ?', [id]);
   }

@@ -35,12 +35,21 @@ const String kDefaultStatusTemplate = '''心情：<当前情绪，两个字以�
 关系：<与对方的关系状态>''';
 
 class CardEditorPage extends ConsumerStatefulWidget {
-  const CardEditorPage({super.key, this.cardId, this.embedded = false});
+  const CardEditorPage({
+    super.key,
+    this.cardId,
+    this.embedded = false,
+    this.onLeave,
+  });
 
   final String? cardId;
 
   /// 作为底部导航的 Tab 使用时为 true：不显示返回按钮，保存后不 pop
   final bool embedded;
+
+  /// Tab 模式下「正式返回」要做什么（切回角色卡仓库）。
+  /// 编辑页自己无法切 Tab，交给 HomeShell。
+  final VoidCallback? onLeave;
 
   @override
   ConsumerState<CardEditorPage> createState() => _CardEditorPageState();
@@ -96,8 +105,9 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
 
   bool _isExpanded(String id) => !_collapsedSections.contains(id);
 
-  /// 右侧边滑块的小窗口是否打开
-  bool _edgePanelOpen = false;
+  /// 是否还有展开着的分区或世界书条目。返回键第一下先收起它们。
+  bool get _hasExpandedSections =>
+      _sectionIds.any(_isExpanded) || _worldEntries.any((e) => e.expanded);
 
   final List<TextEditingController> _greetings = <TextEditingController>[];
 
@@ -697,11 +707,11 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   /// 离开编辑页。
   ///
   /// 底部 Tab 场景下编辑页就是根路由，`Navigator.pop` 会把整个 App 弹成
-  /// 一张只剩背景的空白页（用户看到的就是「卡死」）。所以 Tab 里不 pop，
-  /// 而是清空表单留在原地；只有全屏编辑页才真正返回上一页。
+  /// 一张只剩背景的空白页（用户看到的就是「卡死」）。Tab 模式改为通知
+  /// HomeShell 切回角色卡仓库；只有全屏编辑页才真正返回上一页。
   void _leaveEditor() {
     if (widget.embedded) {
-      _resetForm();
+      widget.onLeave?.call();
     } else {
       Navigator.of(context).pop();
     }
@@ -710,46 +720,51 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      // Tab 模式不拦截：返回键交给 HomeShell 处理（先切回角色卡仓库，
-      // 再按才退出）。Tab 之间切换不销毁页面，未保存内容仍在，无需确认。
-      // 只有从角色卡菜单进来的全屏编辑页才拦截并提示。
-      canPop: widget.embedded,
-      onPopInvokedWithResult: widget.embedded
-          ? null
-          : (didPop, _) async {
-              if (didPop) return;
-              // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
-              // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
-              final changes =
-                  _baselineReady ? _describeChanges() : const <String>[];
-              // 只认「内容和基线不同」这一个判据。
-              //
-              // 以前是 `!_dirty && changes.isEmpty`，等于只要 _dirty 被置上就一定拦。
-              // 但 _dirty 会被输入法的 composing 事件、控件重建时的程序化回填误置，
-              // 于是出现「只点了一下输入框、什么都没改，退出却弹未保存」。
-              // 快照对比才是准的：真改了内容一定进 changes，没改就一定为空。
-              // _dirty 只在基线还没建立时兜底（那时无法比较）。
-              final contentChanged = changes.isNotEmpty;
-              final untrackedChange = !_baselineReady && _dirty;
-              if (!contentChanged && !untrackedChange) {
-                _leaveEditor();
-                return;
-              }
-              final blocks = _buildChangeBlocks();
-              final ok = await showConfirmDialog(
-                context,
-                title: '放弃修改？',
-                message: changes.isEmpty
-                    ? '当前编辑内容尚未保存，离开后将丢失。'
-                    : '本次改动（${changes.length} 项）',
-                content: changes.isEmpty
-                    ? null
-                    : _buildDiscardContent(changes, blocks),
-                confirmText: '放弃',
-                danger: true,
-              );
-              if (ok && context.mounted) _leaveEditor();
-            },
+      // 始终拦截返回，做成两段式：
+      // 第一下先收起所有展开的分区/世界书条目（编辑页很长，直接退回列表
+      // 容易误触），第二下才真正离开。右侧的「收起全部」按钮因此移除。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_hasExpandedSections) {
+          _collapseAllSections();
+          return;
+        }
+        // Tab 模式：内容随 Tab 保活不会丢，直接交给 HomeShell 切回仓库。
+        if (widget.embedded) {
+          widget.onLeave?.call();
+          return;
+        }
+        // 只问「要放弃吗」用户得自己回想改了啥；把增删的行直接摆出来，
+        // 像看 GitHub diff 一样，一眼就能确认这次改动是不是想要的。
+        final changes = _baselineReady ? _describeChanges() : const <String>[];
+        // 只认「内容和基线不同」这一个判据。
+        //
+        // 以前是 `!_dirty && changes.isEmpty`，等于只要 _dirty 被置上就一定拦。
+        // 但 _dirty 会被输入法的 composing 事件、控件重建时的程序化回填误置，
+        // 于是出现「只点了一下输入框、什么都没改，退出却弹未保存」。
+        // 快照对比才是准的：真改了内容一定进 changes，没改就一定为空。
+        // _dirty 只在基线还没建立时兜底（那时无法比较）。
+        final contentChanged = changes.isNotEmpty;
+        final untrackedChange = !_baselineReady && _dirty;
+        if (!contentChanged && !untrackedChange) {
+          _leaveEditor();
+          return;
+        }
+        final blocks = _buildChangeBlocks();
+        final ok = await showConfirmDialog(
+          context,
+          title: '放弃修改？',
+          message: changes.isEmpty
+              ? '当前编辑内容尚未保存，离开后将丢失。'
+              : '本次改动（${changes.length} 项）',
+          content:
+              changes.isEmpty ? null : _buildDiscardContent(changes, blocks),
+          confirmText: '放弃',
+          danger: true,
+        );
+        if (ok && context.mounted) _leaveEditor();
+      },
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: !widget.embedded,
@@ -839,27 +854,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
                 ],
               ),
             ),
-            // 右侧边缘滑块：点开一个小窗口，收起动作放在窗口里。
-            // 不再用悬浮按钮——它会盖住分区点选栏。
-            if (_edgePanelOpen)
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _edgePanelOpen = false),
-                ),
-              ),
-            Positioned(
-              right: 10,
-              top: MediaQuery.sizeOf(context).height * 0.30,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _buildEdgePanel(),
-                  const SizedBox(width: 8),
-                  _buildEdgeButton(),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -897,126 +891,6 @@ class _CardEditorPageState extends ConsumerState<CardEditorPage> {
     if (_firstMes.text.trim().isNotEmpty) parts.add('主开场白');
     if (_greetings.isNotEmpty) parts.add('${_greetings.length} 条备选');
     return parts.isEmpty ? '未填写' : parts.join(' · ');
-  }
-
-  /// 右侧「收起全部」入口。
-  ///
-  /// 做成圆形按钮而不是贴边竖条：贴边竖条 + 方向箭头在视觉上等于「拖我」，
-  /// 但 Android 手势导航把屏幕左右边缘的横滑留给了系统返回，边缘滑块会和
-  /// 返回手势抢同一个区域，没法可靠分开。所以这里明确是「点」的语义。
-  Widget _buildEdgeButton() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = accentOf(context);
-    final fill = isDark
-        ? const Color(0xFF1A2431).withOpacity(0.74)
-        : Colors.white.withOpacity(0.86);
-
-    return Tooltip(
-      message: _edgePanelOpen ? '关闭' : '收起全部分区',
-      child: GestureDetector(
-        onTap: () => setState(() => _edgePanelOpen = !_edgePanelOpen),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _edgePanelOpen ? accent.withOpacity(0.18) : fill,
-            border: Border.all(
-              color: accent.withOpacity(_edgePanelOpen ? 0.7 : 0.45),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: accent.withOpacity(0.20),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Icon(
-            _edgePanelOpen ? Icons.close_rounded : Icons.unfold_less_rounded,
-            size: 19,
-            color: accent,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 滑块点开的小窗口：收起全部
-  Widget _buildEdgePanel() {
-    final brightness = Theme.of(context).brightness;
-    // 世界书条目的展开状态也要计入：分区都收起时条目可能仍是展开的，
-    // 若只看分区，按钮会被判成「已全部收起」而点不动。
-    final expandedCount = _sectionIds.where((id) => _isExpanded(id)).length +
-        _worldEntries.where((e) => e.expanded).length;
-
-    return IgnorePointer(
-      ignoring: !_edgePanelOpen,
-      child: AnimatedSlide(
-        offset: _edgePanelOpen ? Offset.zero : const Offset(0.3, 0),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        child: AnimatedOpacity(
-          opacity: _edgePanelOpen ? 1 : 0,
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: GlassSurface(
-              radius: 16,
-              blur: 18,
-              padding: EdgeInsets.zero,
-              lift: 0.8,
-              onTap: expandedCount == 0
-                  ? null
-                  : () {
-                      _collapseAllSections();
-                      setState(() => _edgePanelOpen = false);
-                    },
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      Icons.unfold_less_rounded,
-                      size: 16,
-                      color: GlassPalette.inkSoftOf(brightness),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '收起全部',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: GlassPalette.inkOf(brightness),
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          expandedCount == 0 ? '已全部收起' : '$expandedCount 处展开中',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: GlassPalette.inkFaintOf(brightness),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   /// 分区点选栏：点击展开 / 收起。flat=true 时不画底色（用于卡片内部）

@@ -71,12 +71,19 @@ class CardExportService {
   }
 
   /// 导出全部角色卡为一个 JSON 文件
-  Future<File> exportAll(List<CharacterCard> cards) async {
+  ///
+  /// [extraExtensions] 按 card.id 附加，用于把每张卡的生成参数一起带走。
+  Future<File> exportAll(
+    List<CharacterCard> cards, {
+    Map<String, Map<String, dynamic>>? extraExtensions,
+  }) async {
     final dir = await _exportDir();
     final stamp =
         DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
     final file = File(p.join(dir.path, 'characters_$stamp.json'));
-    final payload = cards.map((c) => c.toTavernJson()).toList();
+    final payload = cards
+        .map((c) => c.toTavernJson(extraExtensions: extraExtensions?[c.id]))
+        .toList();
     await file.writeAsString(
       const JsonEncoder.withIndent('  ').convert(payload),
       encoding: utf8,

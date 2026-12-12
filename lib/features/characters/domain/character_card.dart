@@ -246,7 +246,53 @@ class CharacterCard {
         'character_version': cardVersion,
         'alternate_greetings': alternateGreetings,
         'tags': tags,
+        // SillyTavern 只认 data.character_book；extensions.world_book 是本软件
+        // 自己的字段，酒馆读不到。两处都写：酒馆能导入，本软件也能原样回读。
+        if (worldBook.isNotEmpty) 'character_book': _toTavernBook(),
         'extensions': extensions,
+      },
+    };
+  }
+
+  /// 把世界书转成 SillyTavern 的 `data.character_book` 结构。
+  ///
+  /// 关键差异：
+  /// * 本软件的关键词是一个字符串，酒馆要 `keys` 数组；
+  /// * 常驻条目对应 `constant: true`，关键词条目对应 `selective: true`；
+  /// * 概率不是标准字段，塞进 entry.extensions 里保留，避免导出丢信息。
+  Map<String, dynamic> _toTavernBook() => <String, dynamic>{
+        'name': name,
+        'entries': <Map<String, dynamic>>[
+          for (var i = 0; i < worldBook.length; i++)
+            _toTavernBookEntry(worldBook[i], i),
+        ],
+        'extensions': <String, dynamic>{},
+      };
+
+  static Map<String, dynamic> _toTavernBookEntry(WorldEntry e, int index) {
+    final keys = e.keywords
+        .split(RegExp(r'[,，、\n]'))
+        .map((k) => k.trim())
+        .where((k) => k.isNotEmpty)
+        .toList();
+    final isConstant = e.kind == WorldEntryKind.constant;
+    return <String, dynamic>{
+      'id': index,
+      'keys': keys,
+      'secondary_keys': <String>[],
+      'comment': e.comment,
+      'name': e.comment,
+      'content': e.content,
+      'constant': isConstant,
+      'selective': !isConstant,
+      'insertion_order': e.insertionOrder,
+      'enabled': e.enabled,
+      'position': 'before_char',
+      'case_sensitive': false,
+      'priority': 10,
+      'extensions': <String, dynamic>{
+        'probability': e.probability,
+        'kind': e.kind.name,
       },
     };
   }
