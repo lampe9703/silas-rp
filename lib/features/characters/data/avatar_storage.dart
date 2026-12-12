@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'png_codec.dart';
+
 /// 头像文件存储。
 ///
 /// 数据库只存相对路径（`avatars/<id>.png`）：iOS 应用沙盒的绝对路径在
@@ -23,7 +25,10 @@ class AvatarStorage {
     final rel = p.join('avatars', '$cardId.png');
     final file = File(p.join(_baseDir.path, rel));
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    // 头像一律落成真正的 PNG：相册里选的封面多半是 JPEG，
+    // 文件名虽叫 .png，内容不是的话导出 PNG 卡会判成「没有封面」。
+    final png = await PngCodec.toPng(bytes) ?? bytes;
+    await file.writeAsBytes(png, flush: true);
     return rel;
   }
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 class PngChunk {
   PngChunk(this.type, this.data);
@@ -20,6 +21,24 @@ class PngCodec {
       if (bytes[i] != _signature[i]) return false;
     }
     return true;
+  }
+
+  /// 把任意图片字节转成 PNG。
+  ///
+  /// 相册里选的封面多半是 JPEG，存成 `.png` 后界面能显示，但导出 PNG 卡时
+  /// 要把头像原样嵌进 tEXt，非 PNG 会被当成「没有封面」。已经是 PNG 的
+  /// 直接返回，不重新编码。解码失败返回 null，由调用方决定降级。
+  static Future<Uint8List?> toPng(Uint8List bytes) async {
+    if (isPng(bytes)) return bytes;
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      frame.image.dispose();
+      return data?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
   }
 
   static List<PngChunk> readChunks(Uint8List bytes) {

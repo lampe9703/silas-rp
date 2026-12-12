@@ -53,13 +53,17 @@ class CardExportService {
     Uint8List? avatarBytes, {
     Map<String, dynamic>? extraExtensions,
   }) async {
-    if (avatarBytes == null || !PngCodec.isPng(avatarBytes)) return null;
+    if (avatarBytes == null) return null;
+    // 旧版本换封面时可能把 JPEG 直接存成了 .png，这里兜底转一次；
+    // 新保存的头像在 AvatarStorage 里已经统一成 PNG。
+    final source = await PngCodec.toPng(avatarBytes);
+    if (source == null) return null;
     final payload = base64.encode(
       utf8.encode(
           jsonEncode(card.toTavernJson(extraExtensions: extraExtensions))),
     );
     final embedded = PngCodec.embedText(
-      avatarBytes,
+      source,
       'chara',
       payload,
       replaceKeywords: const <String>{'chara', 'ccv3'},
