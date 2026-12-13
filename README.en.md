@@ -58,7 +58,7 @@ Grab the latest `Silas-RP-*-arm64-v8a.apk` from [**Releases**](https://github.co
 
 On first launch, open **Settings → API Config** and fill in your endpoint, key and model name.
 
-Want to try it right away? [**Download the sample card "Magical Girl Sakuraba Seia"**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png) and import it.
+Want to try it right away? Download the sample card [**"Magical Girl Sakuraba Seia"**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png) and import it.
 
 ## Build
 
@@ -120,7 +120,7 @@ Need anything? Just email me: **lampe9703@gmail.com**.
 
 ## ☕ A word about API credits
 
-I'd also like to be upfront about where things stand: I'm 15, and I can't yet afford to buy API credits from DeepSeek myself. Silas RP has come this far because someone kindly gifted me ¥200 in credits — those have now run out, and without new API access I can't keep testing and building.
+I'd also like to be upfront about where things stand: I'm 17, and I can't yet afford to buy API credits from DeepSeek myself. Silas RP has come this far because someone kindly gifted me ¥200 in credits — those have now run out, and without new API access I can't keep testing and building.
 
 If you'd like to help the project keep going — by sharing an API key or some credits — I'd genuinely appreciate it.
 
