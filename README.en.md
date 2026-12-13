@@ -30,7 +30,7 @@
 
 ---
 
-Silas RP is a **personal project**: no team, no KPIs, not commercial. The reason is concrete — I wanted to play character cards on my phone and never found a client that felt right, so I wrote one.
+Silas RP is a **personal project**: no team, no KPIs, and no paywall — no subscriptions, no locked features. I built it for a very specific reason: I wanted to play character cards on my phone and never found a client that felt right, so I wrote one. If you'd like to help it keep going, see [Support](#-support) at the end.
 
 > ⚠️ Provided **AS IS**, with **no warranty**. There is an adult-content switch (off by default); decide for yourself whether that suits your use.
 
@@ -57,6 +57,8 @@ Silas RP is a **personal project**: no team, no KPIs, not commercial. The reason
 Grab the latest `Silas-RP-*-arm64-v8a.apk` from [**Releases**](https://github.com/lampe9703/silas-rp/releases/latest) — that covers most phones from the last few years and is the smaller download; pick `universal` if you are unsure.
 
 On first launch, open **Settings → API Config** and fill in your endpoint, key and model name.
+
+Want to try it right away? [**Download the sample card "Magical Girl Sakuraba Seia"**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png) and import it.
 
 ## Build
 
@@ -112,7 +114,7 @@ The last one helps the most: one more person finding it is worth more than a cof
 
 ## 🎁 What I can offer
 
-If you'd like a character sheet of your own, I'm happy to write one for you — it's the most concrete way I can say thank you. To show my sincerity, I've also open-sourced one of my own sheets (Magical Girl Sakuraba Seia) on GitHub; you can import it straight into the app.
+If you'd like a character sheet of your own, I'm happy to write one for you — it's the most concrete way I can say thank you. To show my sincerity, I've also open-sourced one of my own sheets: [**Magical Girl Sakuraba Seia**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png). Click the link to download the PNG and import it straight into the app.
 
 Need anything? Just email me: **lampe9703@gmail.com**.
 

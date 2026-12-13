@@ -30,7 +30,7 @@
 
 ---
 
-Silas RP 是个**个人项目**：没有团队、没有 KPI，也不商业化。做它的原因很具体——想在手机上玩角色扮演，但一直没找到一个顺手的客户端，于是自己写一个。
+Silas RP 是个**个人项目**：没有团队、没有 KPI，也不卖软件——没有订阅、没有付费墙，功能全部开放。做它的原因很具体——想在手机上玩角色扮演，但一直没找到一个顺手的客户端，于是自己写一个。如果你愿意支持它继续做下去，可以看文末的「支持作者」。
 
 > ⚠️ 本软件按 **AS IS** 提供，**无任何担保**。内置成人向开关（默认关闭），请自行判断是否适合使用。
 
@@ -57,6 +57,8 @@ Silas RP 是个**个人项目**：没有团队、没有 KPI，也不商业化。
 去 [**Releases**](https://github.com/lampe9703/silas-rp/releases/latest) 下载最新的 `Silas-RP-*-arm64-v8a.apk`（近几年的手机基本都是 arm64，体积更小），直接安装；不确定就下 `universal` 通用包。
 
 首次打开后在「设置 → API 配置」里填入你的接口地址、密钥和模型名，就可以开始聊了。
+
+想先试试？[**下载示例角色卡《魔法少女樱庭圣爱》**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png)，导入后就能开聊。
 
 ## 🛠 构建
 
@@ -112,7 +114,7 @@ flutter build apk --release --target-platform android-arm64
 
 ## 🎁 我能为你做的
 
-如果你也想要一张自己的角色卡，我很乐意帮你写——这是我能给出的、最实在的感谢。为了表示诚意，我已经在 GitHub 上开源了一张自己写的卡（魔法少女樱庭圣爱），可以直接导入软件使用。
+如果你也想要一张自己的角色卡，我很乐意帮你写——这是我能给出的、最实在的感谢。为了表示诚意，我已经在 GitHub 上开源了一张自己写的卡：[**《魔法少女樱庭圣爱》**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png)。点链接直接下载 PNG，导入软件就能用。
 
 有需要随时发邮件给我：**lampe9703@gmail.com**。
 
