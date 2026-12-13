@@ -110,6 +110,18 @@ If this app made a dull night slightly better:
 
 The last one helps the most: one more person finding it is worth more than a coffee.
 
+## 🎁 What I can offer
+
+If you'd like a character sheet of your own, I'm happy to write one for you — it's the most concrete way I can say thank you. To show my sincerity, I've also open-sourced one of my own sheets (Magical Girl Sakuraba Seia) on GitHub; you can import it straight into the app.
+
+Need anything? Just email me: **lampe9703@gmail.com**.
+
+## ☕ A word about API credits
+
+I'd also like to be upfront about where things stand: I'm 15, and I can't yet afford to buy API credits from DeepSeek myself. Silas RP has come this far because someone kindly gifted me ¥200 in credits — those have now run out, and without new API access I can't keep testing and building.
+
+If you'd like to help the project keep going — by sharing an API key or some credits — I'd genuinely appreciate it.
+
 ---
 
 Made with ⌨️ by lampe
