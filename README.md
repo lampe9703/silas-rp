@@ -58,8 +58,6 @@ Silas RP 是个**个人项目**：没有团队、没有 KPI，也不卖软件—
 
 首次打开后在「设置 → API 配置」里填入你的接口地址、密钥和模型名，就可以开始聊了。
 
-想先试试？下载示例角色卡[**《魔法少女樱庭圣爱》**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png)，导入后就能开聊。
-
 ## 🛠 构建
 
 需要 Flutter SDK ≥ 3.22（Dart ≥ 3.4）、Android SDK、JDK 17。
