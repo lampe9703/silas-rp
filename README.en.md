@@ -58,8 +58,6 @@ Grab the latest `Silas-RP-*-arm64-v8a.apk` from [**Releases**](https://github.co
 
 On first launch, open **Settings → API Config** and fill in your endpoint, key and model name.
 
-Want to try it right away? Download the sample card [**"Magical Girl Sakuraba Seia"**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png) and import it.
-
 ## Build
 
 Requires Flutter SDK ≥ 3.22 (Dart ≥ 3.4), Android SDK and JDK 17.
