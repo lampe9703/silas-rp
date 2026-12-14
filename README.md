@@ -110,18 +110,6 @@ flutter build apk --release --target-platform android-arm64
 
 三条里最管用的其实是最后一条：一个人因此找到它，比一杯咖啡值钱得多。
 
-## ☕ 关于 API 额度
-
-也想坦率说说现在的处境：我今年 21 岁，毕业后一直没有找到工作，目前处于失业状态，暂时没有经济来源自己购买 DeepSeek 的 API 额度。Silas RP 能一路测试到今天，是因为之前有位好心人送了我 200 元额度；现在这些额度用完了，没有新的 API 支持，我很难继续做测试和开发。
-
-如果你愿意让这个项目继续走下去，愿意分享一个 API Key 或一些额度，我会非常感激。
-
-## 🎁 我能为你做的
-
-如果你也想要一张自己的角色卡，我很乐意帮你写——这是我能给出的、最实在的感谢。为了表示诚意，我已经在 GitHub 上开源了一张自己写的卡：[**《魔法少女樱庭圣爱》**](https://raw.githubusercontent.com/lampe9703/silas-rp/main/cards/magical-girl-sakuraba-seia.png)。点链接直接下载 PNG，导入软件就能用。
-
-有需要随时发邮件给我：**lampe9703@gmail.com**。
-
 ---
 
 Made with ⌨️ by lampe
