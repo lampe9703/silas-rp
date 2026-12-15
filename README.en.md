@@ -19,6 +19,7 @@
 <p>
   <a href="README.md">中文</a> ·
   <a href="#features">Features</a> ·
+  <a href="#-not-planned">Not planned</a> ·
   <a href="#install">Install</a> ·
   <a href="#build">Build</a> ·
   <a href="#license">License</a> ·
@@ -38,7 +39,8 @@ Silas RP is a **personal project**: no team, no KPIs, and no paywall — no subs
 
 |  |  |
 |:--|:--|
-| 🎴 **Character cards** | Imports Tavern V1/V2/V3 (PNG or JSON). Basic mode gets you chatting after a few fields; advanced mode edits the raw persona text. Exported PNGs embed the card data, so other clients can read them back. |
+| 🎴 **Character cards** | Imports Tavern V1/V2/V3 (PNG or JSON) through one entry point — no more basic/advanced split. Exported PNGs also carry a standard `character_book` and the card's generation settings, so SillyTavern and other clients can read the world book and settings back. |
+| 🧱 **HTML rendering** | HTML status bars, panels and `<script>`-driven cards render right inside the bubble: styles are inlined, content is split into blocks, and complex pages fall back to a WebView. |
 | 📖 **World book** | Constant and keyword entries. Keywords are substring matches, scanned across the last 8 messages, your input **and the status bar values** — so state IDs like `P3` or `X2` work as keywords. YAML leftovers are stripped before injection, and entries driven by state IDs are moved to the end of the prompt so they outrank generic style rules. |
 | 🧩 **Status bar** | JSON or `key: value` blocks; the memory string advances with the story. The panel stays put instead of silently vanishing, and a tap anywhere in the message area collapses it. |
 | 🎛 **Per-card generation settings** | Perspective, temperature, context limit and reply cap are stored per card. Long-press a cover in the library to adjust them; they travel with the card when exported. |
@@ -48,9 +50,13 @@ Silas RP is a **personal project**: no team, no KPIs, and no paywall — no subs
 | 🔍 **View reasoning** | For models returning `reasoning_content` (DeepSeek-R1, GLM-Z1, Qwen3 …) you can read what it was thinking. Stored in its own column — **never fed back into context**. |
 | 🧾 **Pricing & usage** | Set a price per model name (wildcards like `deepseek-*` work); the stats page turns tokens into money. |
 | 🏷 **Session management** | Multiple sessions per card, with tags (e.g. "keep"), select-all / invert, and batch delete. Any session exports to Markdown or JSON. |
-| 🔤 **Typography** | LXGW WenKai throughout, subset to the CJK basic block so rare characters don't fall back to the system font. |
 
 > 🔒 **Offline by default.** The only network traffic is the model API you configure yourself — nothing else. No account, no telemetry: cards, chats and reasoning stay on your device.
+
+## 🚫 Not planned
+
+- **Group chat**: not planned. Not because it's impossible, but because it's unnecessary — several characters can share a scene through the world book, and a dedicated group-chat UI would only add constraints.
+- **Tavern regex (`regex_scripts`)**: not supported for now. The HTML those regexes produce is written for desktop browsers and looks poor on a phone screen; and Flutter isn't a browser, so CSS animations and positioning wouldn't render anyway. HTML rendering is already in place — if you really want a card's regex effect, you can ask an AI to translate the regex into mobile-friendly HTML inside the card.
 
 ## Install
 
