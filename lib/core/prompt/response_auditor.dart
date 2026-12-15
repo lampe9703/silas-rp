@@ -137,12 +137,13 @@ class ResponseAuditor {
   AuditReport audit({required String raw, String? finishReason}) {
     final issues = <AuditIssue>[];
 
-    if (finishReason == 'content_filter') {
-      issues.add(const AuditIssue(
+    if (finishReason != null && _isUpstreamBlock(finishReason)) {
+      issues.add(AuditIssue(
         type: AuditIssueType.refusal,
         severity: AuditSeverity.error,
-        detail: '服务端返回了内容过滤（content_filter），这轮被上游拦掉了。'
-            '可以换个模型，或把这段改得含蓄一点再试。',
+        detail: '上游的内容安全过滤（finish_reason=$finishReason）打断了这轮输出。'
+            'Gemini 可在 API 配置里确认端点支持 safety_settings；'
+            '否则换个模型，或把这段改得含蓄一点再试。',
       ));
       return AuditReport(issues);
     }
@@ -166,6 +167,20 @@ class ResponseAuditor {
     }
 
     return issues.isEmpty ? AuditReport.clean : AuditReport(issues);
+  }
+
+  /// 上游安全过滤会用的结束原因：OpenAI 兼容层是 content_filter，
+  /// Gemini 原生是 SAFETY / PROHIBITED_CONTENT / BLOCKLIST / RECITATION / SPII。
+  static bool _isUpstreamBlock(String finishReason) {
+    const reasons = <String>{
+      'content_filter',
+      'safety',
+      'prohibited_content',
+      'blocklist',
+      'recitation',
+      'spii',
+    };
+    return reasons.contains(finishReason.trim().toLowerCase());
   }
 
   static final List<RegExp> _refusalPatterns = <RegExp>[

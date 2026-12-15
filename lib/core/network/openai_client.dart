@@ -100,6 +100,45 @@ class OpenAiClient {
         ...config.extraHeaders,
       };
 
+  /// 是否走 Gemini（官方兼容端点或模型名带 gemini）。
+  static bool _isGemini(ApiConfig config) {
+    final model = config.model.toLowerCase();
+    final url = config.baseUrl.toLowerCase();
+    return model.contains('gemini') ||
+        url.contains('generativelanguage') ||
+        url.contains('aiplatform.googleapis.com');
+  }
+
+  /// 按 Google 文档把 Gemini 的各类安全阈值设为 BLOCK_NONE。
+  ///
+  /// 默认阈值会在「模型已经输出到一半」时被上游的 SAFETY 过滤截断，
+  /// 用户看到的就是硬性拒绝。BLOCK_NONE 移除自动屏蔽，内容由应用自己的
+  /// 提示词约束。CIVIC_INTEGRITY 部分旧模型不认，端点会报 400，
+  /// 由 streamChat 里的回退逻辑去掉后重试。
+  static const List<Map<String, String>> _geminiSafetySettings =
+      <Map<String, String>>[
+    <String, String>{
+      'category': 'HARM_CATEGORY_HARASSMENT',
+      'threshold': 'BLOCK_NONE',
+    },
+    <String, String>{
+      'category': 'HARM_CATEGORY_HATE_SPEECH',
+      'threshold': 'BLOCK_NONE',
+    },
+    <String, String>{
+      'category': 'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+      'threshold': 'BLOCK_NONE',
+    },
+    <String, String>{
+      'category': 'HARM_CATEGORY_DANGEROUS_CONTENT',
+      'threshold': 'BLOCK_NONE',
+    },
+    <String, String>{
+      'category': 'HARM_CATEGORY_CIVIC_INTEGRITY',
+      'threshold': 'BLOCK_NONE',
+    },
+  ];
+
   /// 流式对话。返回的事件流以 [ChatStreamEvent.isDone] 结束。
   Stream<ChatStreamEvent> streamChat({
     required ApiConfig config,
@@ -119,6 +158,8 @@ class OpenAiClient {
       if (temperature != null) 'temperature': temperature,
       if (topP != null) 'top_p': topP,
       if (includeUsage) 'stream_options': {'include_usage': true},
+      // Gemini：关闭输出阶段的安全过滤，避免模型写到一半被上游截断
+      if (_isGemini(config)) 'safety_settings': _geminiSafetySettings,
     };
 
     Response<ResponseBody> response;
@@ -132,6 +173,17 @@ class OpenAiClient {
           includeUsage &&
           detail.contains('stream_options')) {
         body.remove('stream_options');
+        response = await _post(config, apiKey, body, cancelToken);
+      } else if (e.statusCode == 400 &&
+          body.containsKey('safety_settings') &&
+          (detail.contains('safety') ||
+              detail.contains('unknown') ||
+              detail.contains('unrecognized') ||
+              detail.contains('not supported') ||
+              detail.contains('invalid'))) {
+        // 端点不认 safety_settings（比如原生 OpenAI、部分中转）：
+        // 去掉后重试一次，不能让一个可选参数把整轮请求卡死
+        body.remove('safety_settings');
         response = await _post(config, apiKey, body, cancelToken);
       } else if (e.statusCode == 400 &&
           (detail.contains('temperature') ||

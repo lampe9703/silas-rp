@@ -602,10 +602,22 @@ class ChatController extends FamilyNotifier<ChatState, String> {
       // 以前会安静地存成一条空气泡，比报错更难排查。这里直接当失败处理，
       // 让用户至少看到「上游没给正文」，而不是怀疑自己点错了。
       if (text.trim().isEmpty && reasoningBuffer.isEmpty) {
+        final fr = (finishReason ?? '').toLowerCase();
+        final blocked = const <String>{
+          'content_filter',
+          'safety',
+          'prohibited_content',
+          'blocklist',
+          'recitation',
+          'spii',
+        }.contains(fr);
         throw ApiException(
           ApiErrorKind.server,
-          '上游没有返回正文（finish_reason=${finishReason ?? '无'}）。'
-          '常见原因：中转把正文放进了非标准字段，或该模型不支持流式输出。',
+          blocked
+              ? '上游的内容安全过滤拦截了这轮回复（finish_reason=$finishReason）。'
+                  'Gemini 模型请确认端点接受 safety_settings，否则换个模型再试。'
+              : '上游没有返回正文（finish_reason=${finishReason ?? '无'}）。'
+                  '常见原因：中转把正文放进了非标准字段，或该模型不支持流式输出。',
         );
       }
 
