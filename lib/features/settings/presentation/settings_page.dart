@@ -194,7 +194,7 @@ class SettingsPage extends ConsumerWidget {
                     style: const TextStyle(fontSize: 14),
                   ),
                   subtitle: Text(
-                    '${config.model} · ${config.baseUrl}',
+                    '${config.model} · ${config.baseUrl}${config.stream ? '' : ' · 非流式'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11.5),

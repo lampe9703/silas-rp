@@ -617,7 +617,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
               ? '上游的内容安全过滤拦截了这轮回复（finish_reason=$finishReason）。'
                   'Gemini 模型请确认端点接受 safety_settings，否则换个模型再试。'
               : '上游没有返回正文（finish_reason=${finishReason ?? '无'}）。'
-                  '常见原因：中转把正文放进了非标准字段，或该模型不支持流式输出。',
+                  '常见原因：中转把正文放进了非标准字段，或该模型不支持流式输出'
+                  '（可在「设置 → API 配置」里关闭该配置的「流式输出」后重试）。',
         );
       }
 

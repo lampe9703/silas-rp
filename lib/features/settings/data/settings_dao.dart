@@ -76,8 +76,9 @@ class ApiConfigDao {
       '''
 INSERT INTO api_configs (
   id, name, base_url, model, is_openai_compatible, key_ref, extra_headers,
-  max_tokens, temperature, top_p, stream, is_default, created_at, updated_at
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  max_tokens, temperature, top_p, stream, reasoning_effort, is_default,
+  created_at, updated_at
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name,
   base_url = excluded.base_url,
@@ -89,6 +90,7 @@ ON CONFLICT(id) DO UPDATE SET
   temperature = excluded.temperature,
   top_p = excluded.top_p,
   stream = excluded.stream,
+  reasoning_effort = excluded.reasoning_effort,
   is_default = excluded.is_default,
   updated_at = excluded.updated_at
 ''',
@@ -104,6 +106,7 @@ ON CONFLICT(id) DO UPDATE SET
         config.temperature,
         config.topP,
         config.stream ? 1 : 0,
+        config.reasoningEffort,
         config.isDefault ? 1 : 0,
         config.createdAt,
         config.updatedAt,

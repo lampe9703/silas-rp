@@ -13,6 +13,7 @@ class ApiConfig {
     this.temperature,
     this.topP,
     this.stream = true,
+    this.reasoningEffort = '',
     this.isDefault = false,
     required this.createdAt,
     required this.updatedAt,
@@ -33,6 +34,12 @@ class ApiConfig {
   final double? temperature;
   final double? topP;
   final bool stream;
+
+  /// 思考强度：空串 = 跟随模型默认；'off' / 'low' / 'medium' / 'high'。
+  ///
+  /// 这里只存语义档位，具体发什么字段由 OpenAiClient 按模型家族翻译
+  /// （reasoning_effort / thinking / enable_thinking / google.thinking_config）。
+  final String reasoningEffort;
   final bool isDefault;
   final int createdAt;
   final int updatedAt;
@@ -70,6 +77,7 @@ class ApiConfig {
       temperature: (row['temperature'] as num?)?.toDouble(),
       topP: (row['top_p'] as num?)?.toDouble(),
       stream: ((row['stream'] as int?) ?? 1) == 1,
+      reasoningEffort: (row['reasoning_effort'] as String?) ?? '',
       isDefault: ((row['is_default'] as int?) ?? 0) == 1,
       createdAt: (row['created_at'] as int?) ?? 0,
       updatedAt: (row['updated_at'] as int?) ?? 0,
@@ -88,6 +96,7 @@ class ApiConfig {
         'temperature': temperature,
         'top_p': topP,
         'stream': stream ? 1 : 0,
+        'reasoning_effort': reasoningEffort,
         'is_default': isDefault ? 1 : 0,
         'created_at': createdAt,
         'updated_at': updatedAt,
@@ -104,6 +113,7 @@ class ApiConfig {
     double? temperature,
     double? topP,
     bool? stream,
+    String? reasoningEffort,
     bool? isDefault,
     int? updatedAt,
   }) =>
@@ -119,6 +129,7 @@ class ApiConfig {
         temperature: temperature ?? this.temperature,
         topP: topP ?? this.topP,
         stream: stream ?? this.stream,
+        reasoningEffort: reasoningEffort ?? this.reasoningEffort,
         isDefault: isDefault ?? this.isDefault,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,

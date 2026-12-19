@@ -134,6 +134,11 @@ class AppDatabase {
           db.execute(stmt);
         }
       }
+      if (current < 16) {
+        for (final stmt in kSchemaV16) {
+          db.execute(stmt);
+        }
+      }
       if (current < 14) {
         for (final stmt in kSchemaV14) {
           db.execute(stmt);

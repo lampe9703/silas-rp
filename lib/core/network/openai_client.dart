@@ -93,9 +93,15 @@ class OpenAiClient {
     return base;
   }
 
-  Map<String, String> _headers(ApiConfig config, String apiKey) => {
+  Map<String, String> _headers(
+    ApiConfig config,
+    String apiKey, {
+    bool stream = true,
+  }) =>
+      {
         'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
+        // 流式要 SSE，非流式要普通 JSON；部分网关会按 Accept 决定返回形状
+        'Accept': stream ? 'text/event-stream' : 'application/json',
         if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
         ...config.extraHeaders,
       };
@@ -139,7 +145,12 @@ class OpenAiClient {
     },
   ];
 
-  /// 流式对话。返回的事件流以 [ChatStreamEvent.isDone] 结束。
+  /// 对话请求。返回的事件流以 [ChatStreamEvent.isDone] 结束。
+  ///
+  /// 是否流式由 [ApiConfig.stream] 决定（在「API 配置」页里按模型单独设置）：
+  /// - `true`：发 `stream: true`，按 SSE 逐块产出增量；
+  /// - `false`：发 `stream: false`，一次性读完响应体后产出一条完整正文事件。
+  ///   两种模式对上层是同一套事件协议，调用方不需要分支。
   Stream<ChatStreamEvent> streamChat({
     required ApiConfig config,
     required String apiKey,
@@ -150,55 +161,84 @@ class OpenAiClient {
     double? topP,
     bool includeUsage = true,
   }) async* {
+    final useStream = config.stream;
     final body = <String, dynamic>{
       'model': config.model,
       'messages': messages,
-      'stream': true,
+      'stream': useStream,
       if (maxTokens != null) 'max_tokens': maxTokens,
       if (temperature != null) 'temperature': temperature,
       if (topP != null) 'top_p': topP,
-      if (includeUsage) 'stream_options': {'include_usage': true},
+      // stream_options 只在流式请求里合法；非流式带上会被部分网关直接 400
+      if (useStream && includeUsage) 'stream_options': {'include_usage': true},
       // Gemini：关闭输出阶段的安全过滤，避免模型写到一半被上游截断
       if (_isGemini(config)) 'safety_settings': _geminiSafetySettings,
     };
 
+    // 思考强度：按模型家族翻译成对应字段（空串 = 跟随模型默认，不发送）
+    final reasoningEffort = config.reasoningEffort.trim().toLowerCase();
+    if (reasoningEffort.isNotEmpty) {
+      _applyReasoningParams(body, config, reasoningEffort);
+    }
+
+    // 可选参数逐个兜底：400 且报错点名了某个可选参数时，去掉它再试一次。
+    // 用循环而不是嵌套 catch：一轮可能同时踩中多个参数（例如 Gemini 的
+    // safety_settings + 思考参数），逐个摘掉直到请求被接受。
     Response<ResponseBody> response;
-    try {
-      response = await _post(config, apiKey, body, cancelToken);
-    } on ApiException catch (e) {
-      final detail = (e.detail ?? '').toLowerCase();
-      final message = e.message.toLowerCase();
-      // 部分网关不认 stream_options，去掉后重试一次
-      if (e.kind == ApiErrorKind.badRequest &&
-          includeUsage &&
-          detail.contains('stream_options')) {
-        body.remove('stream_options');
-        response = await _post(config, apiKey, body, cancelToken);
-      } else if (e.statusCode == 400 &&
-          body.containsKey('safety_settings') &&
-          (detail.contains('safety') ||
-              detail.contains('unknown') ||
-              detail.contains('unrecognized') ||
-              detail.contains('not supported') ||
-              detail.contains('invalid'))) {
-        // 端点不认 safety_settings（比如原生 OpenAI、部分中转）：
-        // 去掉后重试一次，不能让一个可选参数把整轮请求卡死
-        body.remove('safety_settings');
-        response = await _post(config, apiKey, body, cancelToken);
-      } else if (e.statusCode == 400 &&
-          (detail.contains('temperature') ||
-              message.contains('temperature') ||
-              detail.contains('top_p') ||
-              message.contains('top_p')) &&
-          (body.containsKey('temperature') || body.containsKey('top_p'))) {
-        // 有些模型（新版 Claude / o1 等）只接受默认采样参数，
-        // 带上 temperature / top_p 会直接 400：去掉后重试一次
-        body
-          ..remove('temperature')
-          ..remove('top_p');
-        response = await _post(config, apiKey, body, cancelToken);
-      } else {
-        rethrow;
+    var retries = 0;
+    while (true) {
+      try {
+        response =
+            await _post(config, apiKey, body, cancelToken, stream: useStream);
+        break;
+      } on ApiException catch (e) {
+        if (retries >= 4) rethrow;
+        final detail = (e.detail ?? '').toLowerCase();
+        final message = e.message.toLowerCase();
+        var changed = false;
+
+        if (e.kind == ApiErrorKind.badRequest &&
+            detail.contains('stream_options') &&
+            body.containsKey('stream_options')) {
+          // 部分网关不认 stream_options，去掉后重试
+          body.remove('stream_options');
+          changed = true;
+        } else if (e.statusCode == 400 &&
+            _hasReasoningParams(body) &&
+            (detail.contains('reasoning') ||
+                detail.contains('thinking') ||
+                detail.contains('budget') ||
+                detail.contains('google'))) {
+          // 网关不认思考强度参数：整组摘掉，退回模型默认档
+          _removeReasoningParams(body);
+          changed = true;
+        } else if (e.statusCode == 400 &&
+            body.containsKey('safety_settings') &&
+            (detail.contains('safety') ||
+                detail.contains('unknown') ||
+                detail.contains('unrecognized') ||
+                detail.contains('not supported') ||
+                detail.contains('invalid'))) {
+          // 端点不认 safety_settings（比如原生 OpenAI、部分中转）：
+          // 去掉后重试一次，不能让一个可选参数把整轮请求卡死
+          body.remove('safety_settings');
+          changed = true;
+        } else if (e.statusCode == 400 &&
+            (body.containsKey('temperature') || body.containsKey('top_p')) &&
+            (detail.contains('temperature') ||
+                message.contains('temperature') ||
+                detail.contains('top_p') ||
+                message.contains('top_p'))) {
+          // 有些模型（新版 Claude / o1 等）只接受默认采样参数，
+          // 带上 temperature / top_p 会直接 400：去掉后重试一次
+          body
+            ..remove('temperature')
+            ..remove('top_p');
+          changed = true;
+        }
+
+        if (!changed) rethrow;
+        retries++;
       }
     }
 
@@ -207,26 +247,25 @@ class OpenAiClient {
       throw ApiException(ApiErrorKind.unknown, '响应为空');
     }
 
+    // 非流式：响应体就是一份完整 JSON（个别网关会无视 stream:false 仍回 SSE，
+    // _readWholeEvents 里两种形状都认）。一次性产出事件，上层照常走同一套消费逻辑。
+    if (!useStream) {
+      final events = await _readWholeEvents(stream, cancelToken);
+      if (events.isEmpty) {
+        throw ApiException(ApiErrorKind.unknown, '无法解析模型响应');
+      }
+      for (final event in events) {
+        yield event;
+      }
+      return;
+    }
+
     // ResponseBody.stream 是单次订阅流。非 SSE 响应只读取一次；若无法
     // 解析成完整 JSON，则用新的非流式请求兜底，不再订阅这个响应流。
     final contentType =
         (response.headers.value('content-type') ?? '').toLowerCase();
     if (!contentType.contains('event-stream')) {
-      late final List<int> bytes;
-      try {
-        bytes = await stream.fold<List<int>>(
-          <int>[],
-          (acc, chunk) => acc..addAll(chunk),
-        );
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) {
-          throw ApiException(ApiErrorKind.cancelled, '已取消');
-        }
-        throw ApiException(ApiErrorKind.network, e.message ?? '网络异常');
-      }
-      final events = _eventsFromWholeBody(
-        utf8.decode(bytes, allowMalformed: true),
-      );
+      final events = await _readWholeEvents(stream, cancelToken);
       if (events.isNotEmpty) {
         for (final e in events) {
           yield e;
@@ -236,14 +275,9 @@ class OpenAiClient {
 
       body['stream'] = false;
       body.remove('stream_options');
-      final full = await _post(config, apiKey, body, cancelToken);
-      final fullBytes = await full.data!.stream.fold<List<int>>(
-        <int>[],
-        (acc, chunk) => acc..addAll(chunk),
-      );
-      final fallbackEvents = _eventsFromWholeBody(
-        utf8.decode(fullBytes, allowMalformed: true),
-      );
+      final full = await _post(config, apiKey, body, cancelToken, stream: false);
+      final fallbackEvents =
+          await _readWholeEvents(full.data!.stream, cancelToken);
       for (final event in fallbackEvents) {
         yield event;
       }
@@ -346,14 +380,9 @@ class OpenAiClient {
     if (!sawAnything) {
       body['stream'] = false;
       body.remove('stream_options');
-      final full = await _post(config, apiKey, body, cancelToken);
-      final bytes = await full.data!.stream.fold<List<int>>(
-        <int>[],
-        (acc, chunk) => acc..addAll(chunk),
-      );
-      final events = _eventsFromWholeBody(
-        utf8.decode(bytes, allowMalformed: true),
-      );
+      final full = await _post(config, apiKey, body, cancelToken, stream: false);
+      final events =
+          await _readWholeEvents(full.data!.stream, cancelToken);
       if (events.isNotEmpty) {
         for (final e in events) {
           yield e;
@@ -364,6 +393,207 @@ class OpenAiClient {
 
     // 连接被对端关闭但没收到 [DONE]
     yield ChatStreamEvent(isDone: true, finishReason: finishReason, usage: usage);
+  }
+
+  /// 会随「思考强度」注入的可选请求字段（400 兜底时整组摘掉）。
+  static const List<String> _reasoningKeys = <String>[
+    'reasoning_effort',
+    'enable_thinking',
+    'thinking_budget',
+    'thinking',
+    'google',
+  ];
+
+  static bool _hasReasoningParams(Map<String, dynamic> body) =>
+      _reasoningKeys.any(body.containsKey);
+
+  static void _removeReasoningParams(Map<String, dynamic> body) {
+    for (final key in _reasoningKeys) {
+      body.remove(key);
+    }
+  }
+
+  /// 把语义档位（off / low / medium / high）翻成各家接口认的字段。
+  ///
+  /// 不做能力探测，只按模型名 / 端点猜家族；猜错或中转不认时，
+  /// 400 重试逻辑会把整组参数摘掉，退回模型默认档，不会卡死请求。
+  static void _applyReasoningParams(
+    Map<String, dynamic> body,
+    ApiConfig config,
+    String effort,
+  ) {
+    final model = config.model.toLowerCase();
+    final wantsOn = effort != 'off';
+
+    if (model.contains('qwen') ||
+        model.contains('qwq') ||
+        model.contains('qvq')) {
+      // 通义千问 / QwQ：enable_thinking 开关 + 思考预算
+      body['enable_thinking'] = wantsOn;
+      if (wantsOn) body['thinking_budget'] = _thinkingBudget(effort);
+      return;
+    }
+    if (model.contains('glm') ||
+        model.contains('zhipu') ||
+        model.contains('chatglm')) {
+      // 智谱 GLM 系
+      body['thinking'] = <String, dynamic>{
+        'type': wantsOn ? 'enabled' : 'disabled',
+      };
+      return;
+    }
+    if (model.contains('deepseek')) {
+      // reasoner / R1 系始终带思考，没有关闭开关：交给模型默认
+      if (!model.contains('reasoner') && !model.contains('r1')) {
+        body['thinking'] = <String, dynamic>{
+          'type': wantsOn ? 'enabled' : 'disabled',
+        };
+      }
+      return;
+    }
+    if (_isGemini(config)) {
+      // Gemini 的 OpenAI 兼容端点：关闭用 thinking_budget=0，其余用 reasoning_effort
+      if (!wantsOn) {
+        body['google'] = <String, dynamic>{
+          'thinking_config': <String, dynamic>{'thinking_budget': 0},
+        };
+      } else {
+        body['reasoning_effort'] = effort;
+      }
+      return;
+    }
+    // OpenAI / Claude / 其余 OpenAI 兼容中转：走标准 reasoning_effort
+    body['reasoning_effort'] = wantsOn ? effort : 'none';
+  }
+
+  /// 思考预算（token）：只在厂商接口需要显式预算时用。
+  static int _thinkingBudget(String effort) {
+    switch (effort) {
+      case 'low':
+        return 1024;
+      case 'high':
+        return 8192;
+      case 'medium':
+      default:
+        return 4096;
+    }
+  }
+
+  /// 一次性读完整个响应体，再按内容形状解析成事件序列。
+  ///
+  /// 兼容两种情况：非流式返回的完整 JSON，以及个别网关无视 `stream:false`
+  /// 仍回 SSE 文本。取消/断网发生在读取阶段时统一翻成 [ApiException]。
+  Future<List<ChatStreamEvent>> _readWholeEvents(
+    Stream<List<int>> bodyStream,
+    CancelToken cancelToken,
+  ) async {
+    late final List<int> bytes;
+    try {
+      bytes = await bodyStream.fold<List<int>>(
+        <int>[],
+        (acc, chunk) => acc..addAll(chunk),
+      );
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        throw ApiException(ApiErrorKind.cancelled, '已取消');
+      }
+      throw ApiException(ApiErrorKind.network, e.message ?? '网络异常');
+    }
+    return _eventsFromBodyText(utf8.decode(bytes, allowMalformed: true));
+  }
+
+  /// 按整段文本的形状分派：SSE 文本走逐行解析，其余按完整 JSON 解析。
+  static List<ChatStreamEvent> _eventsFromBodyText(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return const <ChatStreamEvent>[];
+    final looksLikeSse = trimmed
+        .split('\n')
+        .any((line) => line.trimLeft().startsWith('data:'));
+    if (looksLikeSse) return _eventsFromSseText(text);
+    return _eventsFromWholeBody(text);
+  }
+
+  /// 把整段 SSE 文本（网关无视 stream=false 时的兜底）合并成事件序列：
+  /// 思考增量先出一条、正文合并成一条、最后补一条结束事件。
+  static List<ChatStreamEvent> _eventsFromSseText(String text) {
+    final events = <ChatStreamEvent>[];
+    final content = StringBuffer();
+    final reasoning = StringBuffer();
+    String? finishReason;
+    TokenUsage? usage;
+
+    for (final rawLine in const LineSplitter().convert(text)) {
+      final line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      final payload = line.substring(5).trim();
+      if (payload.isEmpty) continue;
+      if (payload == '[DONE]') break;
+
+      Map<String, dynamic> json;
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is! Map<String, dynamic>) continue;
+        json = decoded;
+      } catch (_) {
+        continue;
+      }
+
+      if (json['error'] != null) {
+        final err = json['error'];
+        throw ApiException(
+          ApiErrorKind.server,
+          err is Map ? '${err['message'] ?? err}' : '$err',
+        );
+      }
+
+      final choices = json['choices'];
+      if (choices is List && choices.isNotEmpty) {
+        final choice = choices.first;
+        if (choice is Map) {
+          final delta = choice['delta'];
+          final piece = _textOf(
+            (delta is Map ? delta['content'] : null) ??
+                (choice['message'] is Map
+                    ? (choice['message'] as Map)['content']
+                    : null),
+          );
+          if (piece != null && piece.isNotEmpty) content.write(piece);
+
+          final rawReasoning = delta is Map
+              ? (delta['reasoning_content'] ?? delta['reasoning'])
+              : (choice['reasoning_content'] ?? choice['reasoning']);
+          if (rawReasoning is String && rawReasoning.isNotEmpty) {
+            reasoning.write(rawReasoning);
+          }
+
+          final fr = choice['finish_reason'];
+          if (fr is String && fr.isNotEmpty) finishReason = fr;
+        }
+      }
+
+      final rawUsage = json['usage'];
+      if (rawUsage is Map) usage = _usageOf(rawUsage);
+    }
+
+    if (reasoning.isNotEmpty) {
+      events.add(ChatStreamEvent(reasoningDelta: reasoning.toString()));
+    }
+    if (content.isNotEmpty) {
+      events.add(
+        ChatStreamEvent(
+          contentDelta: content.toString(),
+          finishReason: finishReason,
+        ),
+      );
+    }
+    events.add(
+      ChatStreamEvent(
+        isDone: true,
+        finishReason: finishReason,
+        usage: usage,
+      ),
+    );
+    return events;
   }
 
   /// 把「一次性返回的完整 JSON」转成事件序列。
@@ -468,8 +698,9 @@ class OpenAiClient {
     ApiConfig config,
     String apiKey,
     Map<String, dynamic> body,
-    CancelToken cancelToken,
-  ) async {
+    CancelToken cancelToken, {
+    bool stream = true,
+  }) async {
     final roots = _candidateRoots(config.baseUrl);
     for (var i = 0; i < roots.length; i++) {
       try {
@@ -478,7 +709,7 @@ class OpenAiClient {
           data: body,
           options: Options(
             responseType: ResponseType.stream,
-            headers: _headers(config, apiKey),
+            headers: _headers(config, apiKey, stream: stream),
           ),
           cancelToken: cancelToken,
         );

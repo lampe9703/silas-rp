@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 15;
+const int kSchemaVersion = 16;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,15 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v16：API 配置新增「思考强度」。
+///
+/// 空串 = 跟随模型默认（不发送任何思考参数）；其余值由 OpenAiClient 按
+/// 模型家族翻译成对应字段（reasoning_effort / thinking / enable_thinking /
+/// google.thinking_config），中转不认时自动去掉重试。
+const List<String> kSchemaV16 = <String>[
+  "ALTER TABLE api_configs ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT ''",
 ];
 
 /// v15：单张卡可以选择不启用「主角设定」。

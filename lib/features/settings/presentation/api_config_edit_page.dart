@@ -29,6 +29,9 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   ApiConfig? _existing;
   bool _isDefault = false;
   bool _stream = true;
+
+  /// 思考强度：空串 = 跟随模型默认；'off' / 'low' / 'medium' / 'high'
+  String _reasoningEffort = '';
   bool _obscure = true;
   bool _saving = false;
   bool _fetchingModels = false;
@@ -61,6 +64,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         _maxTokens.text = config.maxTokens?.toString() ?? '';
         _isDefault = config.isDefault;
         _stream = config.stream;
+        _reasoningEffort = config.reasoningEffort;
         setState(() {});
         return;
       }
@@ -82,6 +86,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
       maxTokens: int.tryParse(_maxTokens.text.trim()),
       isDefault: _isDefault,
       stream: _stream,
+      reasoningEffort: _reasoningEffort,
     );
   }
 
@@ -278,9 +283,45 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: const InputDecoration(hintText: '留空由服务端决定'),
           ),
+          const SizedBox(height: 14),
+          _label('思考强度（可选）'),
+          DropdownButtonFormField<String>(
+            value: _reasoningEffort,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            ),
+            items: const <DropdownMenuItem<String>>[
+              DropdownMenuItem(value: '', child: Text('跟随模型默认（不发送参数）')),
+              DropdownMenuItem(value: 'off', child: Text('关闭思考（最低消耗）')),
+              DropdownMenuItem(value: 'low', child: Text('低')),
+              DropdownMenuItem(value: 'medium', child: Text('中')),
+              DropdownMenuItem(value: 'high', child: Text('高')),
+            ],
+            onChanged: (v) => setState(() => _reasoningEffort = v ?? ''),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 2),
+            child: Text(
+              '按模型自动换算：OpenAI / Claude 系发 reasoning_effort，Gemini 发 thinking_config，'
+              '通义千问发 enable_thinking + 思考预算，GLM / DeepSeek 发 thinking；'
+              '中转不认会自动去掉该参数重试，不影响对话。',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ),
           const SizedBox(height: 8),
-          // 流式输出开关已下线：请求一律走流式（见 ChatController._generateReply），
-          // 这个开关从来没有被消费，留着只会误导。字段本身保留，保存时原样带回。
+          // 流式输出按模型单独设置：关掉后请求带 stream:false，等完整回复回来
+          // 再一次性显示（部分中转 / 推理模型不认流式，或流式会被截断时用）。
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('流式输出', style: TextStyle(fontSize: 14)),
+            subtitle: const Text(
+              '开启：边生成边逐字显示；关闭：等完整回复后一次性显示',
+              style: TextStyle(fontSize: 11.5),
+            ),
+            value: _stream,
+            onChanged: (v) => setState(() => _stream = v),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('设为默认配置', style: TextStyle(fontSize: 14)),
