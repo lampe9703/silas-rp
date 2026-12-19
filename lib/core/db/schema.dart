@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 16;
+const int kSchemaVersion = 18;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,50 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v18：API 配置区分「用途」——对话模型 / 生图模型。
+///
+/// 之前生图模型单独存在 app_settings 的 raw 键里，和对话模型两套配置互不相通；
+/// 现在统一进 api_configs：kind = 'chat' | 'image'，生图模型的尺寸放 image_size。
+/// 老数据默认 'chat'，旧的生图 raw 键在 SettingsRepository 里做一次性迁移。
+const List<String> kSchemaV18 = <String>[
+  "ALTER TABLE api_configs ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat'",
+  "ALTER TABLE api_configs ADD COLUMN image_size TEXT NOT NULL DEFAULT ''",
+];
+
+/// v17：生图工作台——生成的图片与提示词字块。
+///
+/// 两张表都带 card_id 外键（随角色卡删除级联），图库按卡隔离。
+/// 图片文件落在应用支持目录 `images/<cardId>/<id>.<ext>`，表里只存相对路径。
+const List<String> kSchemaV17 = <String>[
+  '''
+CREATE TABLE generated_images (
+  id         TEXT    PRIMARY KEY,
+  card_id    TEXT    NOT NULL REFERENCES character_cards(id) ON DELETE CASCADE,
+  session_id TEXT,
+  message_id TEXT,
+  prompt     TEXT    NOT NULL DEFAULT '',
+  negative   TEXT    NOT NULL DEFAULT '',
+  model      TEXT    NOT NULL DEFAULT '',
+  size       TEXT    NOT NULL DEFAULT '',
+  file_path  TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+)
+''',
+  'CREATE INDEX idx_generated_images_card ON generated_images(card_id, created_at DESC)',
+  '''
+CREATE TABLE image_prompt_blocks (
+  id         TEXT    PRIMARY KEY,
+  card_id    TEXT    NOT NULL REFERENCES character_cards(id) ON DELETE CASCADE,
+  title      TEXT    NOT NULL DEFAULT '',
+  content    TEXT    NOT NULL DEFAULT '',
+  negative   TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)
+''',
+  'CREATE INDEX idx_image_prompt_blocks_card ON image_prompt_blocks(card_id, updated_at DESC)',
 ];
 
 /// v16：API 配置新增「思考强度」。

@@ -139,6 +139,16 @@ class AppDatabase {
           db.execute(stmt);
         }
       }
+      if (current < 17) {
+        for (final stmt in kSchemaV17) {
+          db.execute(stmt);
+        }
+      }
+      if (current < 18) {
+        for (final stmt in kSchemaV18) {
+          db.execute(stmt);
+        }
+      }
       if (current < 14) {
         for (final stmt in kSchemaV14) {
           db.execute(stmt);
@@ -245,6 +255,8 @@ class AppDatabase {
       _db.execute('DELETE FROM chat_sessions');
       _db.execute('DELETE FROM character_greetings');
       _db.execute('DELETE FROM character_tags');
+      _db.execute('DELETE FROM generated_images');
+      _db.execute('DELETE FROM image_prompt_blocks');
       _db.execute('DELETE FROM character_cards');
       _db.execute('DELETE FROM api_configs');
       _db.execute('DELETE FROM model_pricing');

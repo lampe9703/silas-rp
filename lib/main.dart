@@ -7,6 +7,7 @@ import 'app.dart';
 import 'app_providers.dart';
 import 'core/db/app_database.dart';
 import 'features/characters/data/avatar_storage.dart';
+import 'features/imagegen/data/image_storage.dart';
 
 /// 注册随包分发的字体许可。
 ///
@@ -33,6 +34,7 @@ Future<void> main() async {
   try {
     final database = await AppDatabase.open();
     final avatars = await AvatarStorage.create();
+    final imageStorage = await ImageStorage.create();
     // 空闲时让 SQLite 更新查询计划统计
     database.optimize();
 
@@ -41,6 +43,7 @@ Future<void> main() async {
         overrides: [
           databaseProvider.overrideWithValue(database),
           avatarStorageProvider.overrideWithValue(avatars),
+          imageStorageProvider.overrideWithValue(imageStorage),
         ],
         child: const AiRoleplayApp(),
       ),

@@ -5,15 +5,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../shared/widgets/app_widgets.dart';
+import '../../imagegen/domain/image_models.dart';
 import '../data/settings_repository.dart';
 import '../domain/settings_models.dart';
 import 'model_picker_sheet.dart';
 import 'settings_page.dart';
 
 class ApiConfigEditPage extends ConsumerStatefulWidget {
-  const ApiConfigEditPage({super.key, this.configId});
+  const ApiConfigEditPage({
+    super.key,
+    this.configId,
+    this.initialKind = ApiConfig.kindChat,
+  });
 
   final String? configId;
+
+  /// 新建时的用途：对话模型 / 生图模型
+  final String initialKind;
 
   @override
   ConsumerState<ApiConfigEditPage> createState() => _ApiConfigEditPageState();
@@ -32,13 +40,24 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
 
   /// 思考强度：空串 = 跟随模型默认；'off' / 'low' / 'medium' / 'high'
   String _reasoningEffort = '';
+
+  /// 用途：对话模型（chat）/ 生图模型（image）
+  String _kind = ApiConfig.kindChat;
+
+  /// 生图模型的尺寸
+  String _imageSize = ImageGenConfig.defaultSize;
   bool _obscure = true;
   bool _saving = false;
   bool _fetchingModels = false;
 
+  bool get _isImage => _kind == ApiConfig.kindImage;
+
   @override
   void initState() {
     super.initState();
+    _kind = widget.initialKind == ApiConfig.kindImage
+        ? ApiConfig.kindImage
+        : ApiConfig.kindChat;
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -65,6 +84,10 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         _isDefault = config.isDefault;
         _stream = config.stream;
         _reasoningEffort = config.reasoningEffort;
+        _kind = config.isImage ? ApiConfig.kindImage : ApiConfig.kindChat;
+        _imageSize = config.imageSize.trim().isEmpty
+            ? ImageGenConfig.defaultSize
+            : config.imageSize;
         setState(() {});
         return;
       }
@@ -84,9 +107,11 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
       baseUrl: _baseUrl.text.trim(),
       model: _model.text.trim(),
       maxTokens: int.tryParse(_maxTokens.text.trim()),
-      isDefault: _isDefault,
+      isDefault: _isImage ? false : _isDefault,
       stream: _stream,
       reasoningEffort: _reasoningEffort,
+      kind: _kind,
+      imageSize: _isImage ? _imageSize : '',
     );
   }
 
@@ -144,7 +169,13 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         config,
         plainApiKey: key.isEmpty ? null : key,
       );
-      if (_isDefault) {
+      if (_isImage) {
+        // 生图模型不参与默认对话模型：如果之前它正好是默认对话配置，顺手清掉
+        final settings = ref.read(appSettingsProvider);
+        if (settings.defaultApiConfigId == saved.id) {
+          ref.read(appSettingsProvider.notifier).setDefaultApiConfig(null);
+        }
+      } else if (_isDefault) {
         ref.read(appSettingsProvider.notifier).setDefaultApiConfig(saved.id);
       }
       ref.invalidate(apiConfigsProvider);
@@ -176,7 +207,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     if (config == null || widget.configId == null) return;
     final ok = await showConfirmDialog(
       context,
-      title: '删除 API 配置',
+      title: _isImage ? '删除生图模型' : '删除 API 配置',
       message:
           '「${config.name.isEmpty ? config.model : config.name}」及其保存的 Key 都会被删除。',
       confirmText: '删除',
@@ -184,6 +215,9 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     );
     if (!ok) return;
     await _repo.deleteApiConfig(config);
+    if (config.isDefault) {
+      ref.read(appSettingsProvider.notifier).setDefaultApiConfig(null);
+    }
     ref.invalidate(apiConfigsProvider);
     if (mounted) Navigator.of(context).pop();
   }
@@ -192,10 +226,13 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isNew = widget.configId == null;
+    final title = _isImage
+        ? (isNew ? '添加生图模型' : '编辑生图模型')
+        : (isNew ? '添加 API 配置' : '编辑 API 配置');
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isNew ? '添加 API 配置' : '编辑 API 配置'),
+        title: Text(title),
         actions: [
           if (!isNew)
             IconButton(
@@ -213,25 +250,63 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          _label('用途'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<String>(
+              segments: const <ButtonSegment<String>>[
+                ButtonSegment<String>(
+                  value: ApiConfig.kindChat,
+                  label: Text('对话模型'),
+                  icon: Icon(Icons.chat_bubble_outline_rounded, size: 15),
+                ),
+                ButtonSegment<String>(
+                  value: ApiConfig.kindImage,
+                  label: Text('生图模型'),
+                  icon: Icon(Icons.image_outlined, size: 15),
+                ),
+              ],
+              selected: <String>{_kind},
+              onSelectionChanged: (v) => setState(() => _kind = v.first),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 2),
+            child: Text(
+              _isImage
+                  ? '生图模型供生图工作台使用：调用 Base URL 下的 /images/generations 接口。'
+                  : '对话模型供聊天使用；「设为默认配置」只对对话模型生效。',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(height: 14),
           _label('名称'),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(hintText: '便于识别的名字，如「主力 GPT」'),
+            decoration: InputDecoration(
+              hintText: _isImage ? '便于识别的名字，如「本地 ComfyUI」' : '便于识别的名字，如「主力 GPT」',
+            ),
           ),
           const SizedBox(height: 14),
           _label('Base URL'),
           TextField(
             controller: _baseUrl,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              hintText: 'https://api.openai.com/v1',
+            decoration: InputDecoration(
+              hintText: _isImage
+                  ? 'https://api.openai.com/v1 或桥接地址 http://电脑IP:8099/v1'
+                  : 'https://api.openai.com/v1',
             ),
           ),
           const SizedBox(height: 14),
           _label('模型名'),
           TextField(
             controller: _model,
-            decoration: const InputDecoration(hintText: 'gpt-4o-mini'),
+            decoration: InputDecoration(
+              hintText: _isImage
+                  ? 'gpt-image-1 / dall-e-3 / 支持生图的中转模型'
+                  : 'gpt-4o-mini',
+            ),
           ),
           const SizedBox(height: 14),
           _label('API Key'),
@@ -275,67 +350,166 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
               minimumSize: const Size.fromHeight(46),
             ),
           ),
-          const SizedBox(height: 14),
-          _label('最大回复 tokens（可选）'),
-          TextField(
-            controller: _maxTokens,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(hintText: '留空由服务端决定'),
-          ),
-          const SizedBox(height: 14),
-          _label('思考强度（可选）'),
-          // 不用 DropdownButton：它的弹出菜单走透明主题，会和底下的文字叠在一起。
-          // 改成与「测试并获取模型列表」后的模型选择窗同款的底部弹层（白底不透明）。
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _pickReasoningEffort,
-            child: InputDecorator(
-              decoration: const InputDecoration(
-                suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
-                suffixIconConstraints:
-                    BoxConstraints(minWidth: 36, minHeight: 36),
+          if (_isImage) ...<Widget>[
+            const SizedBox(height: 14),
+            _label('尺寸'),
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _pickImageSize,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
+                  suffixIconConstraints:
+                      BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                child: Text(
+                  _sizeLabel(_imageSize),
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
               child: Text(
-                _reasoningLabel(_reasoningEffort),
-                style: const TextStyle(fontSize: 14),
+                '调用 OpenAI 兼容的 /images/generations 接口，兼容 b64_json 与 url 两种返回；'
+                '接本地 ComfyUI 桥接时选 auto 可保留工作流原生尺寸。',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 2),
-            child: Text(
-              '本字段仅确保将参数发送到对应服务端，是否生效及具体取值以服务端文档为准；'
-              '若表现不符合预期，建议查阅服务端文档。',
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          ] else ...<Widget>[
+            const SizedBox(height: 14),
+            _label('最大回复 tokens（可选）'),
+            TextField(
+              controller: _maxTokens,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(hintText: '留空由服务端决定'),
             ),
-          ),
-          const SizedBox(height: 8),
-          // 流式输出按模型单独设置：关掉后请求带 stream:false，等完整回复回来
-          // 再一次性显示（部分中转 / 推理模型不认流式，或流式会被截断时用）。
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('流式输出', style: TextStyle(fontSize: 14)),
-            subtitle: const Text(
-              '开启：边生成边逐字显示；关闭：等完整回复后一次性显示',
-              style: TextStyle(fontSize: 11.5),
+            const SizedBox(height: 14),
+            _label('思考强度（可选）'),
+            // 不用 DropdownButton：它的弹出菜单走透明主题，会和底下的文字叠在一起。
+            // 改成与「测试并获取模型列表」后的模型选择窗同款的底部弹层（白底不透明）。
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _pickReasoningEffort,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
+                  suffixIconConstraints:
+                      BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                child: Text(
+                  _reasoningLabel(_reasoningEffort),
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
             ),
-            value: _stream,
-            onChanged: (v) => setState(() => _stream = v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('设为默认配置', style: TextStyle(fontSize: 14)),
-            subtitle: const Text(
-              '新对话默认使用该配置',
-              style: TextStyle(fontSize: 11.5),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                '本字段仅确保将参数发送到对应服务端，是否生效及具体取值以服务端文档为准；'
+                '若表现不符合预期，建议查阅服务端文档。',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
             ),
-            value: _isDefault,
-            onChanged: (v) => setState(() => _isDefault = v),
-          ),
+            const SizedBox(height: 8),
+            // 流式输出按模型单独设置：关掉后请求带 stream:false，等完整回复回来
+            // 再一次性显示（部分中转 / 推理模型不认流式，或流式会被截断时用）。
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('流式输出', style: TextStyle(fontSize: 14)),
+              subtitle: const Text(
+                '开启：边生成边逐字显示；关闭：等完整回复后一次性显示',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              value: _stream,
+              onChanged: (v) => setState(() => _stream = v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('设为默认配置', style: TextStyle(fontSize: 14)),
+              subtitle: const Text(
+                '新对话默认使用该配置',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              value: _isDefault,
+              onChanged: (v) => setState(() => _isDefault = v),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  static String _sizeLabel(String value) {
+    for (final entry in ImageGenConfig.sizes) {
+      if (entry.key == value) return entry.value;
+    }
+    return value;
+  }
+
+  /// 尺寸选择窗：与模型选择窗同款底部弹层（showDragHandle + 不透明白底）
+  Future<void> _pickImageSize() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Text(
+                    '生图尺寸',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Text(
+                    '不同模型支持的尺寸不同，不支持时服务端会报错',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                for (final option in ImageGenConfig.sizes)
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      option.value,
+                      style: const TextStyle(fontSize: 13.5),
+                    ),
+                    trailing: option.key == _imageSize
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: scheme.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(sheetContext).pop(option.key),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() => _imageSize = picked);
+    }
   }
 
   static String _reasoningLabel(String value) {

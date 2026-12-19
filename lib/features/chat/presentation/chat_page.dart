@@ -9,6 +9,7 @@ import '../../../app_providers.dart';
 import '../../../core/prompt/response_auditor.dart';
 import '../../../core/theme/glass_theme.dart';
 import '../../../core/utils/time_utils.dart';
+import '../../../shared/glass_route.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../data/chat_export_service.dart';
 import '../domain/chat_models.dart';
@@ -21,6 +22,7 @@ import 'widgets/model_picker_sheet.dart';
 import 'widgets/status_panel.dart';
 import '../../characters/domain/character_card.dart';
 import '../../characters/presentation/card_generation_sheet.dart';
+import '../../imagegen/presentation/image_workbench_page.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key, required this.cardId});
@@ -184,6 +186,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   PopupMenuItem(value: 'greeting', child: Text('切换开场白')),
                   PopupMenuItem(value: 'params', child: Text('生成参数')),
                   PopupMenuItem(value: 'reasoning', child: Text('查看思考过程')),
+                  PopupMenuItem(value: 'imagegen', child: Text('生图工作台')),
                   PopupMenuItem(value: 'export', child: Text('导出聊天记录')),
                   PopupMenuItem(value: 'clear', child: Text('清空当前对话')),
                   PopupMenuItem(value: 'delete', child: Text('删除当前会话')),
@@ -749,6 +752,17 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       case 'reasoning':
         await _showReasoning(state);
         break;
+      case 'imagegen':
+        parkKeyboard(context);
+        await Navigator.of(context).push(
+          glassPageRoute<void>(
+            ImageWorkbenchPage(
+              cardId: widget.cardId,
+              sessionId: state.session?.id,
+            ),
+          ),
+        );
+        break;
       case 'export':
         await _showExportSheet(state);
         break;
@@ -804,6 +818,19 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 if (context.mounted) showToast(context, '已复制');
               },
             ),
+            if (message.isAssistant)
+              ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: const Text('生成当前图片'),
+                subtitle: const Text(
+                  '用内置技能把这条回复的画面写成提示词',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openImageWorkbenchForMessage(message, state);
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: Text(message.isUser ? '编辑并重新生成' : '编辑内容'),
@@ -837,6 +864,24 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             ),
             const SizedBox(height: 8),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 长按消息「生成当前图片」：带着这条消息进生图工作台，自动跑一次 AI 描述。
+  Future<void> _openImageWorkbenchForMessage(
+    ChatMessage message,
+    ChatState state,
+  ) async {
+    parkKeyboard(context);
+    await Navigator.of(context).push(
+      glassPageRoute<void>(
+        ImageWorkbenchPage(
+          cardId: widget.cardId,
+          sessionId: state.session?.id,
+          focusMessageId: message.id,
+          autoDescribe: true,
         ),
       ),
     );

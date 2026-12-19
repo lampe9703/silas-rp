@@ -115,7 +115,7 @@ Future<String?> pickModelFromConfigs(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final configs = ref.read(settingsRepositoryProvider).apiConfigs();
+  final configs = ref.read(settingsRepositoryProvider).chatApiConfigs();
   if (configs.isEmpty) {
     showToast(context, '还没有 API 配置：先在「设置 → API 配置」里添加一个');
     return null;

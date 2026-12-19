@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/db/app_database.dart';
+import 'core/network/image_gen_client.dart';
 import 'core/network/openai_client.dart';
 import 'core/security/secure_key_store.dart';
 import 'features/characters/data/avatar_storage.dart';
@@ -14,6 +15,9 @@ import 'features/chat/data/session_dao.dart';
 import 'features/settings/data/settings_dao.dart';
 import 'features/settings/data/settings_repository.dart';
 import 'features/settings/domain/settings_models.dart';
+import 'features/imagegen/data/image_dao.dart';
+import 'features/imagegen/data/image_repository.dart';
+import 'features/imagegen/data/image_storage.dart';
 import 'features/stats/data/usage_dao.dart';
 
 /// 由 bootstrap 覆写
@@ -28,6 +32,14 @@ final avatarStorageProvider = Provider<AvatarStorage>(
 final keyStoreProvider = Provider<SecureKeyStore>((ref) => SecureKeyStore());
 
 final openAiClientProvider = Provider<OpenAiClient>((ref) => OpenAiClient());
+
+final imageGenClientProvider =
+    Provider<ImageGenClient>((ref) => ImageGenClient());
+
+/// 生图文件存储，由 bootstrap 覆写
+final imageStorageProvider = Provider<ImageStorage>(
+  (ref) => throw UnimplementedError('imageStorageProvider 必须在 bootstrap 中覆写'),
+);
 
 // ───────────────────────────── DAO ─────────────────────────────
 
@@ -64,6 +76,9 @@ final apiConfigDaoProvider =
 final pricingDaoProvider =
     Provider<PricingDao>((ref) => PricingDao(ref.watch(databaseProvider)));
 
+final imageDaoProvider =
+    Provider<ImageDao>((ref) => ImageDao(ref.watch(databaseProvider)));
+
 // ───────────────────────────── Repository ─────────────────────────────
 
 final characterRepositoryProvider = Provider<CharacterRepository>(
@@ -80,6 +95,14 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
     apiConfigDao: ref.watch(apiConfigDaoProvider),
     pricingDao: ref.watch(pricingDaoProvider),
     keyStore: ref.watch(keyStoreProvider),
+  ),
+);
+
+final imageRepositoryProvider = Provider<ImageRepository>(
+  (ref) => ImageRepository(
+    dao: ref.watch(imageDaoProvider),
+    storage: ref.watch(imageStorageProvider),
+    settings: ref.watch(settingsRepositoryProvider),
   ),
 );
 
@@ -149,6 +172,11 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// 成人向提示词（破限 + 尺度合成的一份）。传空串表示回到内置默认。
   void setAdultPrompt(String value) =>
       _persist(state.copyWith(adultPrompt: value));
+
+  /// 生图画面描述技能（生图工作台「AI 描述当前画面」的系统提示词）。
+  /// 传空串表示回到内置默认。
+  void setImageSkillPrompt(String value) =>
+      _persist(state.copyWith(imageSkillPrompt: value));
 
   /// 关于页连点软件名：第一次解锁并开启，之后每次点击都是开关切换。
   ///

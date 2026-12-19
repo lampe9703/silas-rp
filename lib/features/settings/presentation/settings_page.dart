@@ -16,6 +16,7 @@ import 'about_page.dart';
 import 'data_manage_page.dart';
 import 'nav_order_page.dart';
 import 'pricing_page.dart';
+import '../../imagegen/domain/image_prompt_skill.dart';
 
 /// API 配置列表（增删改后 invalidate 即可刷新）
 final apiConfigsProvider = Provider<List<ApiConfig>>(
@@ -169,32 +170,63 @@ class SettingsPage extends ConsumerWidget {
         children: [
           SectionCard(
             title: 'API 配置',
-            subtitle: 'Key 保存在系统安全存储中，不会明文写入数据库',
+            subtitle: '对话模型与生图模型都在这里管理，用「用途」区分；'
+                'Key 保存在系统安全存储中，不会明文写入数据库',
             padding: EdgeInsets.zero,
             children: [
               if (configs.isEmpty)
                 const ListTile(
                   title: Text('还没有 API 配置', style: TextStyle(fontSize: 13.5)),
                   subtitle: Text(
-                    '添加后即可开始对话',
+                    '添加后即可开始对话或生图',
                     style: TextStyle(fontSize: 11.5),
                   ),
                 ),
               for (final config in configs)
                 ListTile(
+                  // 对话模型与生图模型各用一套固定图标 + 用途徽标；
+                  // 不再按「是否为默认模型」做高亮区分。
                   leading: Icon(
-                    config.isDefault
-                        ? Icons.check_circle_rounded
-                        : Icons.circle_outlined,
-                    color: config.isDefault ? scheme.primary : scheme.outline,
-                    size: 20,
+                    config.isImage
+                        ? Icons.image_outlined
+                        : Icons.chat_bubble_outline_rounded,
+                    color: scheme.primary,
+                    size: 18,
                   ),
-                  title: Text(
-                    config.name.isEmpty ? config.model : config.name,
-                    style: const TextStyle(fontSize: 14),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          config.name.isEmpty ? config.model : config.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 0.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(
+                          config.isImage ? '生图' : '对话',
+                          style: TextStyle(
+                            fontSize: 9,
+                            height: 1.2,
+                            color: scheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   subtitle: Text(
-                    '${config.model} · ${config.baseUrl}${config.stream ? '' : ' · 非流式'}',
+                    '${config.model} · ${config.baseUrl}'
+                    '${config.isImage ? (config.imageSize.isEmpty ? '' : ' · ${config.imageSize}') : (config.stream ? '' : ' · 非流式')}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11.5),
@@ -207,6 +239,10 @@ class SettingsPage extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.add_rounded, size: 20),
                 title: const Text('添加 API 配置', style: TextStyle(fontSize: 14)),
+                subtitle: const Text(
+                  '在编辑页选择用途：对话模型 / 生图模型',
+                  style: TextStyle(fontSize: 11.5),
+                ),
                 onTap: () => _pushPage(context, const ApiConfigEditPage()),
               ),
             ],
@@ -399,6 +435,14 @@ class _PromptSettingsCard extends ConsumerWidget {
           value: settings.thirdPersonPrompt,
           defaultText: PromptBuilder.defaultThirdPersonPrompt,
           onSave: notifier.setThirdPersonPrompt,
+        ),
+        const Divider(height: 1, indent: 16, endIndent: 16),
+        _PromptBlock(
+          title: '生图画面描述技能',
+          hint: '生图工作台「AI 描述当前画面」用它把画面提炼成生图提示词',
+          value: settings.imageSkillPrompt,
+          defaultText: ImagePromptSkill.systemPrompt,
+          onSave: notifier.setImageSkillPrompt,
         ),
         // 成人向整块只在「已解锁 + 已开启」时出现：关掉就什么都不显示。
         // 开关做成连点软件名，本来就是为了这个 —— 设置页不该留任何

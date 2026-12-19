@@ -886,7 +886,8 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     final repo = ref.read(settingsRepositoryProvider);
     final sessionId = state.session?.apiConfigId;
     if (sessionId != null && sessionId.isNotEmpty) {
-      for (final config in repo.apiConfigs()) {
+      // 只在对话模型里找：生图模型不能拿来聊天
+      for (final config in repo.chatApiConfigs()) {
         if (config.id == sessionId) return config;
       }
     }

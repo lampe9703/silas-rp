@@ -14,10 +14,16 @@ class ApiConfig {
     this.topP,
     this.stream = true,
     this.reasoningEffort = '',
+    this.kind = kindChat,
+    this.imageSize = '',
     this.isDefault = false,
     required this.createdAt,
     required this.updatedAt,
   });
+
+  /// 用途：对话模型（聊天用）/ 生图模型（生图工作台用）
+  static const String kindChat = 'chat';
+  static const String kindImage = 'image';
 
   final String id;
   final String name;
@@ -40,7 +46,15 @@ class ApiConfig {
   /// 这里只存语义档位，具体发什么字段由 OpenAiClient 按模型家族翻译
   /// （reasoning_effort / thinking / enable_thinking / google.thinking_config）。
   final String reasoningEffort;
+
+  /// 用途：'chat'（对话模型）或 'image'（生图模型）
+  final String kind;
+
+  /// 仅生图模型使用：生成尺寸，如 '1024x1024' / 'auto'；对话模型为空串
+  final String imageSize;
   final bool isDefault;
+
+  bool get isImage => kind == kindImage;
   final int createdAt;
   final int updatedAt;
 
@@ -78,6 +92,10 @@ class ApiConfig {
       topP: (row['top_p'] as num?)?.toDouble(),
       stream: ((row['stream'] as int?) ?? 1) == 1,
       reasoningEffort: (row['reasoning_effort'] as String?) ?? '',
+      kind: ((row['kind'] as String?) ?? '').isEmpty
+          ? kindChat
+          : (row['kind'] as String),
+      imageSize: (row['image_size'] as String?) ?? '',
       isDefault: ((row['is_default'] as int?) ?? 0) == 1,
       createdAt: (row['created_at'] as int?) ?? 0,
       updatedAt: (row['updated_at'] as int?) ?? 0,
@@ -97,6 +115,8 @@ class ApiConfig {
         'top_p': topP,
         'stream': stream ? 1 : 0,
         'reasoning_effort': reasoningEffort,
+        'kind': kind,
+        'image_size': imageSize,
         'is_default': isDefault ? 1 : 0,
         'created_at': createdAt,
         'updated_at': updatedAt,
@@ -114,6 +134,8 @@ class ApiConfig {
     double? topP,
     bool? stream,
     String? reasoningEffort,
+    String? kind,
+    String? imageSize,
     bool? isDefault,
     int? updatedAt,
   }) =>
@@ -130,6 +152,8 @@ class ApiConfig {
         topP: topP ?? this.topP,
         stream: stream ?? this.stream,
         reasoningEffort: reasoningEffort ?? this.reasoningEffort,
+        kind: kind ?? this.kind,
+        imageSize: imageSize ?? this.imageSize,
         isDefault: isDefault ?? this.isDefault,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -216,6 +240,9 @@ class SettingKeys {
   /// 成人向提示词（破限 + 尺度合成的一份）。空串 = 内置默认。
   static const promptAdult = 'prompt_adult';
 
+  /// 生图画面描述技能（可编辑，空 = 用内置默认）
+  static const promptImageSkill = 'prompt_image_skill';
+
   /// 旧版拆开的两段，**已停用，仅用于迁移**。
   static const promptJailbreak = 'prompt_jailbreak';
   static const promptNsfw = 'prompt_nsfw';
@@ -256,6 +283,7 @@ class AppSettings {
     this.firstPersonPrompt = '',
     this.thirdPersonPrompt = '',
     this.adultPrompt = '',
+    this.imageSkillPrompt = '',
     this.nsfwUnlocked = false,
     this.nsfwEnabled = false,
     this.maxReplyLength = 300,
@@ -299,6 +327,9 @@ class AppSettings {
   /// 成人向提示词（破限 + 尺度合成的一份）。空串 = 用内置默认。
   final String adultPrompt;
 
+  /// 生图画面描述技能（生图工作台「AI 描述当前画面」的系统提示词）。空串 = 用内置默认。
+  final String imageSkillPrompt;
+
   /// 是否已解锁成人向分区（关于页连点软件名后置 true）
   final bool nsfwUnlocked;
 
@@ -333,6 +364,7 @@ class AppSettings {
     String? firstPersonPrompt,
     String? thirdPersonPrompt,
     String? adultPrompt,
+    String? imageSkillPrompt,
     bool? nsfwUnlocked,
     bool? nsfwEnabled,
     int? maxReplyLength,
@@ -356,6 +388,7 @@ class AppSettings {
         firstPersonPrompt: firstPersonPrompt ?? this.firstPersonPrompt,
         thirdPersonPrompt: thirdPersonPrompt ?? this.thirdPersonPrompt,
         adultPrompt: adultPrompt ?? this.adultPrompt,
+        imageSkillPrompt: imageSkillPrompt ?? this.imageSkillPrompt,
         nsfwUnlocked: nsfwUnlocked ?? this.nsfwUnlocked,
         nsfwEnabled: nsfwEnabled ?? this.nsfwEnabled,
         maxReplyLength: maxReplyLength ?? this.maxReplyLength,

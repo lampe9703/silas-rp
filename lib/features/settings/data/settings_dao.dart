@@ -57,15 +57,26 @@ class ApiConfigDao {
     return rows.map(ApiConfig.fromRow).toList();
   }
 
+  List<ApiConfig> listByKind(String kind) {
+    final rows = _db.select(
+      'SELECT * FROM api_configs WHERE kind = ? '
+      'ORDER BY is_default DESC, created_at ASC',
+      [kind],
+    );
+    return rows.map(ApiConfig.fromRow).toList();
+  }
+
   ApiConfig? byId(String id) {
     final rows = _db.select('SELECT * FROM api_configs WHERE id = ?', [id]);
     if (rows.isEmpty) return null;
     return ApiConfig.fromRow(rows.first);
   }
 
+  /// 对话模型的默认配置：生图模型不参与「默认对话模型」的挑选。
   ApiConfig? defaultConfig() {
     final rows = _db.select(
-      'SELECT * FROM api_configs ORDER BY is_default DESC, created_at ASC LIMIT 1',
+      "SELECT * FROM api_configs WHERE kind = 'chat' "
+      'ORDER BY is_default DESC, created_at ASC LIMIT 1',
     );
     if (rows.isEmpty) return null;
     return ApiConfig.fromRow(rows.first);
@@ -76,9 +87,9 @@ class ApiConfigDao {
       '''
 INSERT INTO api_configs (
   id, name, base_url, model, is_openai_compatible, key_ref, extra_headers,
-  max_tokens, temperature, top_p, stream, reasoning_effort, is_default,
-  created_at, updated_at
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  max_tokens, temperature, top_p, stream, reasoning_effort, kind, image_size,
+  is_default, created_at, updated_at
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name,
   base_url = excluded.base_url,
@@ -91,6 +102,8 @@ ON CONFLICT(id) DO UPDATE SET
   top_p = excluded.top_p,
   stream = excluded.stream,
   reasoning_effort = excluded.reasoning_effort,
+  kind = excluded.kind,
+  image_size = excluded.image_size,
   is_default = excluded.is_default,
   updated_at = excluded.updated_at
 ''',
@@ -107,6 +120,8 @@ ON CONFLICT(id) DO UPDATE SET
         config.topP,
         config.stream ? 1 : 0,
         config.reasoningEffort,
+        config.kind,
+        config.imageSize,
         config.isDefault ? 1 : 0,
         config.createdAt,
         config.updatedAt,

@@ -71,6 +71,7 @@ class SettingsRepository {
             raw[SettingKeys.promptJailbreak],
             raw[SettingKeys.promptNsfw],
           ),
+      imageSkillPrompt: raw[SettingKeys.promptImageSkill] ?? '',
       nsfwUnlocked: (raw[SettingKeys.nsfwUnlocked] ?? 'false') == 'true',
       nsfwEnabled: (raw[SettingKeys.nsfwEnabled] ?? 'false') == 'true',
       maxReplyLength: int.tryParse(raw[SettingKeys.maxReplyLength] ?? '') ??
@@ -99,6 +100,7 @@ class SettingsRepository {
       SettingKeys.promptFirstPerson: settings.firstPersonPrompt,
       SettingKeys.promptThirdPerson: settings.thirdPersonPrompt,
       SettingKeys.promptAdult: settings.adultPrompt,
+      SettingKeys.promptImageSkill: settings.imageSkillPrompt,
       SettingKeys.nsfwUnlocked: '${settings.nsfwUnlocked}',
       SettingKeys.nsfwEnabled: '${settings.nsfwEnabled}',
       SettingKeys.maxReplyLength: '${settings.maxReplyLength}',
@@ -136,7 +138,49 @@ class SettingsRepository {
 
   // ───────────────────────────── API 配置 ─────────────────────────────
 
-  List<ApiConfig> apiConfigs() => _apiConfigDao.list();
+  /// 全部 API 配置（对话模型 + 生图模型）。读之前先做一次旧生图配置迁移。
+  List<ApiConfig> apiConfigs() {
+    _migrateLegacyImageConfig();
+    return _apiConfigDao.list();
+  }
+
+  /// 只取对话模型（聊天、默认配置、描述模型选择用）
+  List<ApiConfig> chatApiConfigs() =>
+      apiConfigs().where((c) => !c.isImage).toList();
+
+  /// 只取生图模型（生图工作台用）
+  List<ApiConfig> imageApiConfigs() =>
+      apiConfigs().where((c) => c.isImage).toList();
+
+  /// v18 一次性迁移：把 v17 时代存在 app_settings raw 键里的独立生图配置
+  /// 搬进 api_configs（kind = image）。Key 仍用原来的 keyRef，已存的 Key 直接可用。
+  void _migrateLegacyImageConfig() {
+    const kBase = 'image_api_base_url';
+    const kModel = 'image_api_model';
+    const kSize = 'image_api_size';
+    final baseUrl = (_settingsDao.get(kBase) ?? '').trim();
+    final model = (_settingsDao.get(kModel) ?? '').trim();
+    final size = (_settingsDao.get(kSize) ?? '').trim();
+    if (baseUrl.isEmpty && model.isEmpty) return;
+    final hasImage = _apiConfigDao.list().any((c) => c.isImage);
+    if (!hasImage && baseUrl.isNotEmpty && model.isNotEmpty) {
+      final now = nowMs();
+      _apiConfigDao.save(ApiConfig(
+        id: newId(),
+        name: '生图模型',
+        baseUrl: baseUrl,
+        model: model,
+        keyRef: 'image_api_key',
+        kind: ApiConfig.kindImage,
+        imageSize: size.isEmpty ? '1024x1024' : size,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    _settingsDao.remove(kBase);
+    _settingsDao.remove(kModel);
+    _settingsDao.remove(kSize);
+  }
 
   ApiConfig? apiConfig(String id) => _apiConfigDao.byId(id);
 
@@ -153,7 +197,10 @@ class SettingsRepository {
       await _keyStore.write(keyRef, plainApiKey);
     }
     final now = nowMs();
-    final saved = config.copyWith(keyRef: keyRef, updatedAt: now);
+    // 生图模型不参与「默认对话模型」：即使带上了默认标记也强制清掉
+    final saved = config.isImage
+        ? config.copyWith(keyRef: keyRef, updatedAt: now, isDefault: false)
+        : config.copyWith(keyRef: keyRef, updatedAt: now);
     // 先让位再写入：新配置勾了「设为默认」时，旧默认必须先取消，
     // 否则 upsert 会撞上「同时只能有一个默认」的唯一索引直接报错。
     if (saved.isDefault) {

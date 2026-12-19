@@ -16,7 +16,8 @@ Future<void> showModelPickerSheet(
 ) async {
   parkKeyboard(context);
   final repo = ref.read(settingsRepositoryProvider);
-  final configs = repo.apiConfigs();
+  // 只列对话模型：生图模型（kind=image）不参与聊天切模型
+  final configs = repo.chatApiConfigs();
   final defaultConfig = repo.defaultApiConfig();
   final current = controller.resolveApiConfig();
   final followsGlobal = controller.followsGlobalConfig;
