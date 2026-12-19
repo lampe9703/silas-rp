@@ -285,27 +285,28 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           ),
           const SizedBox(height: 14),
           _label('思考强度（可选）'),
-          DropdownButtonFormField<String>(
-            value: _reasoningEffort,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          // 不用 DropdownButton：它的弹出菜单走透明主题，会和底下的文字叠在一起。
+          // 改成与「测试并获取模型列表」后的模型选择窗同款的底部弹层（白底不透明）。
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _pickReasoningEffort,
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
+                suffixIconConstraints:
+                    BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+              child: Text(
+                _reasoningLabel(_reasoningEffort),
+                style: const TextStyle(fontSize: 14),
+              ),
             ),
-            items: const <DropdownMenuItem<String>>[
-              DropdownMenuItem(value: '', child: Text('跟随模型默认（不发送参数）')),
-              DropdownMenuItem(value: 'off', child: Text('关闭思考（最低消耗）')),
-              DropdownMenuItem(value: 'low', child: Text('低')),
-              DropdownMenuItem(value: 'medium', child: Text('中')),
-              DropdownMenuItem(value: 'high', child: Text('高')),
-            ],
-            onChanged: (v) => setState(() => _reasoningEffort = v ?? ''),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 2),
             child: Text(
-              '按模型自动换算：OpenAI / Claude 系发 reasoning_effort，Gemini 发 thinking_config，'
-              '通义千问发 enable_thinking + 思考预算，GLM / DeepSeek 发 thinking；'
-              '中转不认会自动去掉该参数重试，不影响对话。',
+              '本字段仅确保将参数发送到对应服务端，是否生效及具体取值以服务端文档为准；'
+              '若表现不符合预期，建议查阅服务端文档。',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -335,6 +336,93 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         ],
       ),
     );
+  }
+
+  static String _reasoningLabel(String value) {
+    switch (value) {
+      case 'off':
+        return '关闭思考（最低消耗）';
+      case 'low':
+        return '低';
+      case 'medium':
+        return '中';
+      case 'high':
+        return '高';
+      default:
+        return '跟随模型默认（不发送参数）';
+    }
+  }
+
+  /// 思考强度选择窗：与 ModelPickerSheet 同款底部弹层（showDragHandle +
+  /// 主题里的不透明白底），选中项打勾。
+  Future<void> _pickReasoningEffort() async {
+    const options = <MapEntry<String, String>>[
+      MapEntry('', '跟随模型默认（不发送参数）'),
+      MapEntry('off', '关闭思考（最低消耗）'),
+      MapEntry('low', '低'),
+      MapEntry('medium', '中'),
+      MapEntry('high', '高'),
+    ];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Text(
+                    '思考强度',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Text(
+                    '仅对当前 API 配置生效，保存后写入该配置',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                for (final option in options)
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      option.value,
+                      style: const TextStyle(fontSize: 13.5),
+                    ),
+                    trailing: option.key == _reasoningEffort
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: scheme.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(sheetContext).pop(option.key),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() => _reasoningEffort = picked);
+    }
   }
 
   Widget _label(String text) => Padding(
