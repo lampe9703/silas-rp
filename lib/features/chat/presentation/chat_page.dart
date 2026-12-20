@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app_providers.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/prompt/response_auditor.dart';
 import '../../../core/theme/glass_theme.dart';
 import '../../../core/utils/time_utils.dart';
@@ -23,6 +24,9 @@ import 'widgets/status_panel.dart';
 import '../../characters/domain/character_card.dart';
 import '../../characters/presentation/card_generation_sheet.dart';
 import '../../imagegen/presentation/image_workbench_page.dart';
+import '../../settings/domain/settings_models.dart';
+import '../../settings/presentation/api_config_edit_page.dart';
+import '../../tts/data/tts_service.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key, required this.cardId});
@@ -187,6 +191,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   PopupMenuItem(value: 'params', child: Text('生成参数')),
                   PopupMenuItem(value: 'reasoning', child: Text('查看思考过程')),
                   PopupMenuItem(value: 'imagegen', child: Text('生图工作台')),
+                  PopupMenuItem(value: 'tts', child: Text('朗读短句')),
                   PopupMenuItem(value: 'export', child: Text('导出聊天记录')),
                   PopupMenuItem(value: 'clear', child: Text('清空当前对话')),
                   PopupMenuItem(value: 'delete', child: Text('删除当前会话')),
@@ -763,6 +768,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           ),
         );
         break;
+      case 'tts':
+        await _showQuickSpeak();
+        break;
       case 'export':
         await _showExportSheet(state);
         break;
@@ -801,6 +809,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isLastAssistant = message.role == ChatRole.assistant &&
         state.messages.isNotEmpty &&
         state.messages.last.id == message.id;
+    final tts = ref.read(ttsServiceProvider);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -816,6 +825,38 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 Navigator.of(sheetContext).pop();
                 await Clipboard.setData(ClipboardData(text: message.content));
                 if (context.mounted) showToast(context, '已复制');
+              },
+            ),
+            // 朗读这条内容：正在读它时变成「停止朗读」
+            ListenableBuilder(
+              listenable: Listenable.merge([tts.status, tts.currentKey]),
+              builder: (context, _) {
+                final active = tts.currentKey.value == message.id &&
+                    tts.status.value != TtsPlaybackStatus.idle;
+                final loading = active &&
+                    tts.status.value == TtsPlaybackStatus.loading;
+                return ListTile(
+                  leading: Icon(
+                    active
+                        ? Icons.stop_circle_outlined
+                        : Icons.volume_up_rounded,
+                  ),
+                  title: Text(
+                    loading ? '取消朗读（生成中…）' : (active ? '停止朗读' : '朗读'),
+                  ),
+                  subtitle: const Text(
+                    '用已保存的语音模型朗读这条内容',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    if (active) {
+                      tts.stop();
+                    } else {
+                      _speak(message.content, key: message.id);
+                    }
+                  },
+                );
               },
             ),
             if (message.isAssistant)
@@ -867,6 +908,127 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ),
       ),
     );
+  }
+
+  /// 朗读一段文本（消息内容 / 短句）。没配语音模型时给出提示。
+  Future<void> _speak(String rawText, {String? key}) async {
+    final tts = ref.read(ttsServiceProvider);
+    final text = TtsService.prepareText(rawText);
+    if (text.isEmpty) {
+      showToast(context, '没有可朗读的内容');
+      return;
+    }
+    if (ref.read(settingsRepositoryProvider).ttsApiConfigs().isEmpty) {
+      showToast(context, '还没有语音模型：请先在「设置 → API 配置」添加一条用途为语音模型的配置');
+      return;
+    }
+    final toggling = key != null &&
+        tts.currentKey.value == key &&
+        tts.status.value != TtsPlaybackStatus.idle;
+    if (!toggling) showToast(context, '正在生成语音…');
+    try {
+      await tts.speak(text, key: key);
+    } on ApiException catch (e) {
+      if (mounted) showToast(context, e.userMessage);
+    } catch (e) {
+      if (mounted) showToast(context, '朗读失败：$e');
+    }
+  }
+
+  /// 右上角菜单「朗读短句」：输入一段自定义文字，用已保存的语音模型朗读。
+  Future<void> _showQuickSpeak() async {
+    parkKeyboard(context);
+    final configs = ref.read(settingsRepositoryProvider).ttsApiConfigs();
+    final current = configs.isEmpty ? null : configs.first;
+    final controller = TextEditingController();
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '朗读短句',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  current == null
+                      ? '还没有语音模型：先到「设置 → API 配置」添加一条用途为语音模型的配置'
+                      : '语音模型：${current.name.isEmpty ? current.model : current.name} · ${current.model}'
+                          '${current.ttsVoice.trim().isEmpty ? '' : ' · ${current.ttsVoice.trim()}'}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (current == null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        Navigator.of(context).push(
+                          glassPageRoute<void>(
+                            const ApiConfigEditPage(
+                              initialKind: ApiConfig.kindTts,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('添加语音模型'),
+                    ),
+                  )
+                else ...<Widget>[
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    minLines: 2,
+                    maxLines: 5,
+                    style: const TextStyle(fontSize: 14, height: 1.5),
+                    decoration: const InputDecoration(
+                      hintText: '输入要朗读的文字，例如一句台词或旁白',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          Navigator.of(sheetContext).pop(controller.text),
+                      icon: const Icon(Icons.volume_up_rounded, size: 18),
+                      label: const Text('朗读'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    // 弹层退场动画还在用这个 controller，延迟一点再释放
+    Future<void>.delayed(const Duration(milliseconds: 400), controller.dispose);
+    if (text != null && text.trim().isNotEmpty) {
+      await _speak(text, key: 'quick:${text.hashCode}');
+    }
   }
 
   /// 长按消息「生成当前图片」：带着这条消息进生图工作台，自动跑一次 AI 描述。

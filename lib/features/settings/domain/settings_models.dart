@@ -16,14 +16,16 @@ class ApiConfig {
     this.reasoningEffort = '',
     this.kind = kindChat,
     this.imageSize = '',
+    this.ttsVoice = '',
     this.isDefault = false,
     required this.createdAt,
     required this.updatedAt,
   });
 
-  /// 用途：对话模型（聊天用）/ 生图模型（生图工作台用）
+  /// 用途：对话模型（聊天用）/ 生图模型（生图工作台用）/ 语音模型（朗读用）
   static const String kindChat = 'chat';
   static const String kindImage = 'image';
+  static const String kindTts = 'tts';
 
   final String id;
   final String name;
@@ -47,14 +49,18 @@ class ApiConfig {
   /// （reasoning_effort / thinking / enable_thinking / google.thinking_config）。
   final String reasoningEffort;
 
-  /// 用途：'chat'（对话模型）或 'image'（生图模型）
+  /// 用途：'chat'（对话模型）/ 'image'（生图模型）/ 'tts'（语音模型）
   final String kind;
 
-  /// 仅生图模型使用：生成尺寸，如 '1024x1024' / 'auto'；对话模型为空串
+  /// 仅生图模型使用：生成尺寸，如 '1024x1024' / 'auto'；其余用途为空串
   final String imageSize;
+
+  /// 仅语音模型使用：音色名（如 alloy / nova）；空串 = 服务端默认音色
+  final String ttsVoice;
   final bool isDefault;
 
   bool get isImage => kind == kindImage;
+  bool get isTts => kind == kindTts;
   final int createdAt;
   final int updatedAt;
 
@@ -96,6 +102,7 @@ class ApiConfig {
           ? kindChat
           : (row['kind'] as String),
       imageSize: (row['image_size'] as String?) ?? '',
+      ttsVoice: (row['tts_voice'] as String?) ?? '',
       isDefault: ((row['is_default'] as int?) ?? 0) == 1,
       createdAt: (row['created_at'] as int?) ?? 0,
       updatedAt: (row['updated_at'] as int?) ?? 0,
@@ -117,6 +124,7 @@ class ApiConfig {
         'reasoning_effort': reasoningEffort,
         'kind': kind,
         'image_size': imageSize,
+        'tts_voice': ttsVoice,
         'is_default': isDefault ? 1 : 0,
         'created_at': createdAt,
         'updated_at': updatedAt,
@@ -136,6 +144,7 @@ class ApiConfig {
     String? reasoningEffort,
     String? kind,
     String? imageSize,
+    String? ttsVoice,
     bool? isDefault,
     int? updatedAt,
   }) =>
@@ -154,6 +163,7 @@ class ApiConfig {
         reasoningEffort: reasoningEffort ?? this.reasoningEffort,
         kind: kind ?? this.kind,
         imageSize: imageSize ?? this.imageSize,
+        ttsVoice: ttsVoice ?? this.ttsVoice,
         isDefault: isDefault ?? this.isDefault,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,

@@ -691,8 +691,9 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
     final allConfigs = ref.watch(apiConfigsProvider);
     final imageConfigs =
         allConfigs.where((c) => c.isImage).toList(growable: false);
-    final chatConfigs =
-        allConfigs.where((c) => !c.isImage).toList(growable: false);
+    final chatConfigs = allConfigs
+        .where((c) => c.kind == ApiConfig.kindChat)
+        .toList(growable: false);
     final imageConfig = _resolveImageConfig(imageConfigs);
     final textConfig = _resolveTextConfig(chatConfigs);
 

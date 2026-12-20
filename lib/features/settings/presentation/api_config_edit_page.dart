@@ -20,7 +20,7 @@ class ApiConfigEditPage extends ConsumerStatefulWidget {
 
   final String? configId;
 
-  /// 新建时的用途：对话模型 / 生图模型
+  /// 新建时的用途：对话模型 / 生图模型 / 语音模型
   final String initialKind;
 
   @override
@@ -33,6 +33,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   final _model = TextEditingController();
   final _apiKey = TextEditingController();
   final _maxTokens = TextEditingController();
+  final _ttsVoice = TextEditingController();
 
   ApiConfig? _existing;
   bool _isDefault = false;
@@ -41,7 +42,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   /// 思考强度：空串 = 跟随模型默认；'off' / 'low' / 'medium' / 'high'
   String _reasoningEffort = '';
 
-  /// 用途：对话模型（chat）/ 生图模型（image）
+  /// 用途：对话模型（chat）/ 生图模型（image）/ 语音模型（tts）
   String _kind = ApiConfig.kindChat;
 
   /// 生图模型的尺寸
@@ -51,13 +52,16 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   bool _fetchingModels = false;
 
   bool get _isImage => _kind == ApiConfig.kindImage;
+  bool get _isTts => _kind == ApiConfig.kindTts;
 
   @override
   void initState() {
     super.initState();
     _kind = widget.initialKind == ApiConfig.kindImage
         ? ApiConfig.kindImage
-        : ApiConfig.kindChat;
+        : (widget.initialKind == ApiConfig.kindTts
+            ? ApiConfig.kindTts
+            : ApiConfig.kindChat);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -68,6 +72,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     _model.dispose();
     _apiKey.dispose();
     _maxTokens.dispose();
+    _ttsVoice.dispose();
     super.dispose();
   }
 
@@ -84,10 +89,13 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         _isDefault = config.isDefault;
         _stream = config.stream;
         _reasoningEffort = config.reasoningEffort;
-        _kind = config.isImage ? ApiConfig.kindImage : ApiConfig.kindChat;
+        _kind = config.isImage
+            ? ApiConfig.kindImage
+            : (config.isTts ? ApiConfig.kindTts : ApiConfig.kindChat);
         _imageSize = config.imageSize.trim().isEmpty
             ? ImageGenConfig.defaultSize
             : config.imageSize;
+        _ttsVoice.text = config.ttsVoice;
         setState(() {});
         return;
       }
@@ -107,11 +115,12 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
       baseUrl: _baseUrl.text.trim(),
       model: _model.text.trim(),
       maxTokens: int.tryParse(_maxTokens.text.trim()),
-      isDefault: _isImage ? false : _isDefault,
+      isDefault: _kind == ApiConfig.kindChat ? _isDefault : false,
       stream: _stream,
       reasoningEffort: _reasoningEffort,
       kind: _kind,
       imageSize: _isImage ? _imageSize : '',
+      ttsVoice: _isTts ? _ttsVoice.text.trim() : '',
     );
   }
 
@@ -169,8 +178,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
         config,
         plainApiKey: key.isEmpty ? null : key,
       );
-      if (_isImage) {
-        // 生图模型不参与默认对话模型：如果之前它正好是默认对话配置，顺手清掉
+      if (_kind != ApiConfig.kindChat) {
+        // 生图 / 语音模型不参与默认对话模型：如果之前它正好是默认配置，顺手清掉
         final settings = ref.read(appSettingsProvider);
         if (settings.defaultApiConfigId == saved.id) {
           ref.read(appSettingsProvider.notifier).setDefaultApiConfig(null);
@@ -207,7 +216,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
     if (config == null || widget.configId == null) return;
     final ok = await showConfirmDialog(
       context,
-      title: _isImage ? '删除生图模型' : '删除 API 配置',
+      title: '删除 API 配置',
       message:
           '「${config.name.isEmpty ? config.model : config.name}」及其保存的 Key 都会被删除。',
       confirmText: '删除',
@@ -226,9 +235,9 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isNew = widget.configId == null;
-    final title = _isImage
-        ? (isNew ? '添加生图模型' : '编辑生图模型')
-        : (isNew ? '添加 API 配置' : '编辑 API 配置');
+    // 标题不按用途区分：对话模型与生图模型统一叫「API 配置」，
+    // 用途只在页面顶部的分段按钮里体现。
+    final title = isNew ? '添加 API 配置' : '编辑 API 配置';
 
     return Scaffold(
       appBar: AppBar(
@@ -254,16 +263,25 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<String>(
+              // 三个用途并排：不带图标、字号收紧一点，窄屏上也不会挤爆
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 10),
+                ),
+              ),
               segments: const <ButtonSegment<String>>[
                 ButtonSegment<String>(
                   value: ApiConfig.kindChat,
-                  label: Text('对话模型'),
-                  icon: Icon(Icons.chat_bubble_outline_rounded, size: 15),
+                  label: Text('对话模型', style: TextStyle(fontSize: 13)),
                 ),
                 ButtonSegment<String>(
                   value: ApiConfig.kindImage,
-                  label: Text('生图模型'),
-                  icon: Icon(Icons.image_outlined, size: 15),
+                  label: Text('生图模型', style: TextStyle(fontSize: 13)),
+                ),
+                ButtonSegment<String>(
+                  value: ApiConfig.kindTts,
+                  label: Text('语音模型', style: TextStyle(fontSize: 13)),
                 ),
               ],
               selected: <String>{_kind},
@@ -275,7 +293,9 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             child: Text(
               _isImage
                   ? '生图模型供生图工作台使用：调用 Base URL 下的 /images/generations 接口。'
-                  : '对话模型供聊天使用；「设为默认配置」只对对话模型生效。',
+                  : _isTts
+                      ? '语音模型供朗读使用：调用 Base URL 下的 /audio/speech 接口。'
+                      : '对话模型供聊天使用；「设为默认配置」只对对话模型生效。',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -283,8 +303,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           _label('名称'),
           TextField(
             controller: _name,
-            decoration: InputDecoration(
-              hintText: _isImage ? '便于识别的名字，如「本地 ComfyUI」' : '便于识别的名字，如「主力 GPT」',
+            decoration: const InputDecoration(
+              hintText: '便于识别的名字，如「主力 GPT」',
             ),
           ),
           const SizedBox(height: 14),
@@ -292,10 +312,8 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           TextField(
             controller: _baseUrl,
             keyboardType: TextInputType.url,
-            decoration: InputDecoration(
-              hintText: _isImage
-                  ? 'https://api.openai.com/v1 或桥接地址 http://电脑IP:8099/v1'
-                  : 'https://api.openai.com/v1',
+            decoration: const InputDecoration(
+              hintText: 'https://api.openai.com/v1',
             ),
           ),
           const SizedBox(height: 14),
@@ -304,8 +322,10 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             controller: _model,
             decoration: InputDecoration(
               hintText: _isImage
-                  ? 'gpt-image-1 / dall-e-3 / 支持生图的中转模型'
-                  : 'gpt-4o-mini',
+                  ? 'gpt-image-1'
+                  : _isTts
+                      ? 'tts-1'
+                      : 'gpt-4o-mini',
             ),
           ),
           const SizedBox(height: 14),
@@ -350,7 +370,24 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
               minimumSize: const Size.fromHeight(46),
             ),
           ),
-          if (_isImage) ...<Widget>[
+          if (_isTts) ...<Widget>[
+            const SizedBox(height: 14),
+            _label('音色（可选）'),
+            TextField(
+              controller: _ttsVoice,
+              decoration: const InputDecoration(
+                hintText: 'alloy / nova / shimmer（留空用服务端默认）',
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                '常见音色：alloy / ash / echo / fable / onyx / nova / shimmer 等；'
+                '实际可用音色与返回格式以服务端文档为准，朗读固定请求 mp3。',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ] else if (_isImage) ...<Widget>[
             const SizedBox(height: 14),
             _label('尺寸'),
             InkWell(

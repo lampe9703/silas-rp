@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 18;
+const int kSchemaVersion = 19;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,13 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v19：API 配置新增「语音模型」用途（kind = 'tts'），音色存 tts_voice。
+///
+/// 语音模型供长按消息「朗读」与右上角「朗读短句」使用，调用 /audio/speech。
+const List<String> kSchemaV19 = <String>[
+  "ALTER TABLE api_configs ADD COLUMN tts_voice TEXT NOT NULL DEFAULT ''",
 ];
 
 /// v18：API 配置区分「用途」——对话模型 / 生图模型。

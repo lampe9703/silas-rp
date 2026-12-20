@@ -146,11 +146,15 @@ class SettingsRepository {
 
   /// 只取对话模型（聊天、默认配置、描述模型选择用）
   List<ApiConfig> chatApiConfigs() =>
-      apiConfigs().where((c) => !c.isImage).toList();
+      apiConfigs().where((c) => c.kind == ApiConfig.kindChat).toList();
 
   /// 只取生图模型（生图工作台用）
   List<ApiConfig> imageApiConfigs() =>
       apiConfigs().where((c) => c.isImage).toList();
+
+  /// 只取语音模型（朗读用）
+  List<ApiConfig> ttsApiConfigs() =>
+      apiConfigs().where((c) => c.isTts).toList();
 
   /// v18 一次性迁移：把 v17 时代存在 app_settings raw 键里的独立生图配置
   /// 搬进 api_configs（kind = image）。Key 仍用原来的 keyRef，已存的 Key 直接可用。
@@ -197,8 +201,8 @@ class SettingsRepository {
       await _keyStore.write(keyRef, plainApiKey);
     }
     final now = nowMs();
-    // 生图模型不参与「默认对话模型」：即使带上了默认标记也强制清掉
-    final saved = config.isImage
+    // 只有对话模型能当「默认对话模型」：生图 / 语音模型即使带上了默认标记也强制清掉
+    final saved = config.kind != ApiConfig.kindChat
         ? config.copyWith(keyRef: keyRef, updatedAt: now, isDefault: false)
         : config.copyWith(keyRef: keyRef, updatedAt: now);
     // 先让位再写入：新配置勾了「设为默认」时，旧默认必须先取消，

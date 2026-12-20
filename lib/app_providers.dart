@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/db/app_database.dart';
 import 'core/network/image_gen_client.dart';
 import 'core/network/openai_client.dart';
+import 'core/network/tts_client.dart';
 import 'core/security/secure_key_store.dart';
 import 'features/characters/data/avatar_storage.dart';
 import 'features/characters/data/card_generation_dao.dart';
@@ -19,6 +20,7 @@ import 'features/imagegen/data/image_dao.dart';
 import 'features/imagegen/data/image_repository.dart';
 import 'features/imagegen/data/image_storage.dart';
 import 'features/stats/data/usage_dao.dart';
+import 'features/tts/data/tts_service.dart';
 
 /// 由 bootstrap 覆写
 final databaseProvider = Provider<AppDatabase>(
@@ -35,6 +37,8 @@ final openAiClientProvider = Provider<OpenAiClient>((ref) => OpenAiClient());
 
 final imageGenClientProvider =
     Provider<ImageGenClient>((ref) => ImageGenClient());
+
+final ttsClientProvider = Provider<TtsClient>((ref) => TtsClient());
 
 /// 生图文件存储，由 bootstrap 覆写
 final imageStorageProvider = Provider<ImageStorage>(
@@ -102,6 +106,13 @@ final imageRepositoryProvider = Provider<ImageRepository>(
   (ref) => ImageRepository(
     dao: ref.watch(imageDaoProvider),
     storage: ref.watch(imageStorageProvider),
+    settings: ref.watch(settingsRepositoryProvider),
+  ),
+);
+
+final ttsServiceProvider = Provider<TtsService>(
+  (ref) => TtsService(
+    client: ref.watch(ttsClientProvider),
     settings: ref.watch(settingsRepositoryProvider),
   ),
 );

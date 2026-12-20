@@ -170,7 +170,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           SectionCard(
             title: 'API 配置',
-            subtitle: '对话模型与生图模型都在这里管理，用「用途」区分；'
+            subtitle: '对话模型、生图模型与语音模型都在这里管理，用「用途」区分；'
                 'Key 保存在系统安全存储中，不会明文写入数据库',
             padding: EdgeInsets.zero,
             children: [
@@ -184,14 +184,17 @@ class SettingsPage extends ConsumerWidget {
                 ),
               for (final config in configs)
                 ListTile(
-                  // 对话模型与生图模型各用一套固定图标 + 用途徽标；
+                  // 三种用途各用一套固定图标 + 用途徽标；
                   // 不再按「是否为默认模型」做高亮区分。
                   leading: Icon(
                     config.isImage
                         ? Icons.image_outlined
-                        : Icons.chat_bubble_outline_rounded,
+                        : (config.isTts
+                            ? Icons.record_voice_over_outlined
+                            : Icons.chat_bubble_outline_rounded),
                     color: scheme.primary,
-                    size: 18,
+                    // 对话模型的图标再收一点：气泡图标视觉重量比图片图标大
+                    size: config.isImage ? 18 : (config.isTts ? 17 : 15),
                   ),
                   title: Row(
                     children: [
@@ -203,21 +206,28 @@ class SettingsPage extends ConsumerWidget {
                           style: const TextStyle(fontSize: 14),
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      SizedBox(width: config.isImage ? 4 : 3),
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 0.5,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: config.isImage
+                              ? 4
+                              : (config.isTts ? 3.5 : 2.5),
+                          vertical: config.isImage ? 0.5 : 0,
                         ),
                         decoration: BoxDecoration(
                           color: scheme.primary.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius:
+                              BorderRadius.circular(config.isImage ? 3 : 2.5),
                         ),
                         child: Text(
-                          config.isImage ? '生图' : '对话',
+                          config.isImage
+                              ? '生图'
+                              : (config.isTts ? '语音' : '对话'),
                           style: TextStyle(
-                            fontSize: 9,
-                            height: 1.2,
+                            fontSize: config.isImage
+                                ? 9
+                                : (config.isTts ? 8.5 : 8),
+                            height: 1.15,
                             color: scheme.primary,
                           ),
                         ),
@@ -226,7 +236,7 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   subtitle: Text(
                     '${config.model} · ${config.baseUrl}'
-                    '${config.isImage ? (config.imageSize.isEmpty ? '' : ' · ${config.imageSize}') : (config.stream ? '' : ' · 非流式')}',
+                    '${config.isImage ? (config.imageSize.isEmpty ? '' : ' · ${config.imageSize}') : (config.isTts ? (config.ttsVoice.trim().isEmpty ? '' : ' · 音色 ${config.ttsVoice.trim()}') : (config.stream ? '' : ' · 非流式'))}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11.5),
@@ -240,7 +250,7 @@ class SettingsPage extends ConsumerWidget {
                 leading: const Icon(Icons.add_rounded, size: 20),
                 title: const Text('添加 API 配置', style: TextStyle(fontSize: 14)),
                 subtitle: const Text(
-                  '在编辑页选择用途：对话模型 / 生图模型',
+                  '在编辑页选择用途：对话模型 / 生图模型 / 语音模型',
                   style: TextStyle(fontSize: 11.5),
                 ),
                 onTap: () => _pushPage(context, const ApiConfigEditPage()),
