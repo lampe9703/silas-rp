@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../../../core/utils/ids.dart';
 import '../../../core/utils/time_utils.dart';
+import '../../imagegen/data/image_dao.dart';
 import '../domain/character_card.dart';
 import 'avatar_storage.dart';
 import 'card_export_service.dart';
@@ -33,17 +34,20 @@ class CharacterRepository {
     required CharacterDao dao,
     required AvatarStorage avatars,
     CardGenerationDao? generation,
+    ImageDao? imageDao,
     CardImportService importer = const CardImportService(),
     CardExportService exporter = const CardExportService(),
   })  : _dao = dao,
         _avatars = avatars,
         _generation = generation,
+        _imageDao = imageDao,
         _importer = importer,
         _exporter = exporter;
 
   final CharacterDao _dao;
   final AvatarStorage _avatars;
   final CardGenerationDao? _generation;
+  final ImageDao? _imageDao;
   final CardImportService _importer;
   final CardExportService _exporter;
 
@@ -152,6 +156,8 @@ class CharacterRepository {
   }
 
   Future<void> delete(CharacterCard card) async {
+    // 生图作品先回退到全局图库（v20 起表上没有外键级联，不处理会变成孤儿数据）
+    _imageDao?.releaseCard(card.id);
     _dao.delete(card.id);
     await _avatars.remove(card.avatarPath);
   }

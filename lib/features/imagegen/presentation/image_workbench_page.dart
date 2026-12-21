@@ -17,30 +17,32 @@ import '../../settings/presentation/settings_page.dart' show apiConfigsProvider;
 import '../domain/image_models.dart';
 import '../domain/image_prompt_skill.dart';
 
-/// 生图工作台：两个大板块——「提示词字块」与「图库」。
-///
-/// 图库与字块都按角色卡隔离（表里按 card_id 过滤、文件按 card 分目录）。
-/// 两种入口：
-/// - 聊天页右上角菜单「生图工作台」：直接进来写提示词 / 看图库；
-/// - 消息长按「生成当前图片」：[focusMessageId] + [autoDescribe]，
-///   进页后先用内置技能「画面描述提炼」把那一刻的画面写成提示词，等玩家确认。
+/// 生图工作台：
+/// - 角色卡工作台有三个页签（位于屏幕底部）：「提炼」「提示词字块」「图库」。
+///   「提炼」只用于输入一段内容并选提炼模型，把内容提炼成生图提示词，
+///   完成后自动填入「提示词字块」等用户确认后再生成。
+/// - 全局工作台（[ImageWorkbenchPage.global]）只有「提示词字块」「图库」两个页签：
+///   从角色卡仓库顶部进入，图库汇总所有角色卡与全局生成的图片；在这里生成的图片
+///   记到全局作用域，不会出现在任何角色卡的图库里。
 class ImageWorkbenchPage extends ConsumerStatefulWidget {
   const ImageWorkbenchPage({
     super.key,
     required this.cardId,
     this.sessionId,
-    this.focusMessageId,
-    this.autoDescribe = false,
-  });
+  }) : global = false;
 
-  final String cardId;
+  /// 全局工作台：不绑定任何角色卡与会话，汇总全部已生成图片
+  const ImageWorkbenchPage.global({super.key})
+      : cardId = null,
+        sessionId = null,
+        global = true;
+
+  /// 所属角色卡；全局工作台为 null
+  final String? cardId;
+
+  /// 是否全局工作台
+  final bool global;
   final String? sessionId;
-
-  /// 从哪条消息的「生成当前图片」进来的（AI 描述只取到这条为止，并记进图片溯源）
-  final String? focusMessageId;
-
-  /// 进页后自动跑一次「AI 描述当前画面」
-  final bool autoDescribe;
 
   @override
   ConsumerState<ImageWorkbenchPage> createState() => _ImageWorkbenchPageState();
@@ -48,51 +50,59 @@ class ImageWorkbenchPage extends ConsumerStatefulWidget {
 
 class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this);
+  late final TabController _tabs;
   final TextEditingController _prompt = TextEditingController();
   final TextEditingController _negative = TextEditingController();
+  final TextEditingController _refineInput = TextEditingController();
 
   List<GeneratedImage> _images = <GeneratedImage>[];
   List<ImagePromptBlock> _blocks = <ImagePromptBlock>[];
 
-  /// 用于「AI 描述当前画面」的对话模型；null = 跟随默认配置
+  /// 用于「提炼」页的对话模型（提炼模型）；null = 跟随默认配置
   String? _textConfigId;
 
   /// 用于「生成图片」的生图模型（API 配置里用途为生图模型）；null = 第一项
   String? _imageConfigId;
 
-  bool _describing = false;
+  bool _refining = false;
   bool _generating = false;
-  bool _autoRan = false;
-  CancelToken? _describeCancel;
+  CancelToken? _refineCancel;
   CancelToken? _generateCancel;
+
+  bool get _isGlobal => widget.global;
+
+  /// 角色卡工作台：0 提炼 / 1 提示词字块 / 2 图库；全局工作台：0 提示词字块 / 1 图库
+  int get _promptTabIndex => _isGlobal ? 0 : 1;
+  int get _galleryTabIndex => _isGlobal ? 1 : 2;
+
+  /// 当前作用域的 card_id：角色卡工作台 = 卡 id；全局工作台 = 全局占位值
+  String get _scopeId => widget.cardId ?? kGlobalImageScopeId;
 
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: _isGlobal ? 2 : 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _reload();
-      if (widget.autoDescribe && !_autoRan) {
-        _autoRan = true;
-        _describeScene();
-      }
     });
   }
 
   @override
   void dispose() {
-    _describeCancel?.cancel('disposed');
+    _refineCancel?.cancel('disposed');
     _generateCancel?.cancel('disposed');
     _tabs.dispose();
     _prompt.dispose();
     _negative.dispose();
+    _refineInput.dispose();
     super.dispose();
   }
 
   void _reload() {
     final repo = ref.read(imageRepositoryProvider);
-    final images = repo.images(widget.cardId);
-    final blocks = repo.blocks(widget.cardId);
+    final images =
+        _isGlobal ? repo.allImages() : repo.images(_scopeId);
+    final blocks = repo.blocks(_scopeId);
     if (!mounted) return;
     setState(() {
       _images = images;
@@ -265,7 +275,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                   child: Text(
-                    '选择描述模型',
+                    '选择提炼模型',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -276,7 +286,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                   child: Text(
-                    '用于把当前画面提炼成生图提示词的对话模型',
+                    '用于在「提炼」页把输入内容提炼成生图提示词的对话模型',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: scheme.onSurfaceVariant,
@@ -316,72 +326,6 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
     if (picked != null && mounted) setState(() => _textConfigId = picked);
   }
 
-  /// 内置技能「画面描述提炼」：用已保存的对话模型把当前画面写成提示词。
-  Future<void> _describeScene() async {
-    if (_describing) return;
-    parkKeyboard(context);
-    final chatState = ref.read(chatControllerProvider(widget.cardId));
-    final card = chatState.card;
-    if (card == null) {
-      showToast(context, '角色卡不存在');
-      return;
-    }
-    // 描述画面用对话模型；生图模型不参与
-    final configs = ref.read(settingsRepositoryProvider).chatApiConfigs();
-    final config = _resolveTextConfig(configs);
-    if (config == null) {
-      showToast(context, '还没有可用的对话模型：先到「设置 → API 配置」添加');
-      return;
-    }
-    final settings = ref.read(appSettingsProvider);
-    final payload = ImagePromptSkill.buildMessages(
-      card: card,
-      messages: chatState.messages,
-      userName: settings.userName,
-      focusMessageId: widget.focusMessageId,
-      systemPromptOverride: settings.imageSkillPrompt,
-    );
-
-    setState(() => _describing = true);
-    final cancel = CancelToken();
-    _describeCancel = cancel;
-    try {
-      final key = await ref.read(settingsRepositoryProvider).apiKey(config);
-      final buffer = StringBuffer();
-      await for (final event
-          in ref.read(openAiClientProvider).streamChat(
-                config: config,
-                apiKey: key,
-                messages: payload,
-                cancelToken: cancel,
-                maxTokens: 600,
-                temperature: 0.8,
-                topP: config.topP ?? settings.topP,
-              )) {
-        final delta = event.contentDelta;
-        if (delta != null) buffer.write(delta);
-      }
-      final prompt = ImagePromptSkill.cleanOutput(buffer.toString());
-      if (!mounted) return;
-      if (prompt.isEmpty) {
-        showToast(context, '模型没有返回可用的画面描述，稍后再试或换一个模型');
-        return;
-      }
-      _prompt.text = prompt;
-      await _saveBlock(title: _autoTitle(prompt), silent: true);
-      if (mounted) showToast(context, '画面描述已生成，确认或修改后再点「生成图片」');
-    } on ApiException catch (e) {
-      if (mounted && e.kind != ApiErrorKind.cancelled) {
-        showToast(context, e.userMessage);
-      }
-    } catch (e) {
-      if (mounted) showToast(context, '生成描述失败：$e');
-    } finally {
-      _describeCancel = null;
-      if (mounted) setState(() => _describing = false);
-    }
-  }
-
   Future<void> _saveBlock({String? title, bool silent = false}) async {
     final content = _prompt.text.trim();
     if (content.isEmpty) {
@@ -391,7 +335,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
     final now = nowMs();
     final block = ImagePromptBlock(
       id: newId(),
-      cardId: widget.cardId,
+      cardId: _scopeId,
       title: title ?? _autoTitle(content),
       content: content,
       negative: _negative.text.trim(),
@@ -406,7 +350,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
   void _useBlock(ImagePromptBlock block) {
     _prompt.text = block.content;
     _negative.text = block.negative;
-    _tabs.animateTo(0);
+    _tabs.animateTo(_promptTabIndex);
     showToast(context, '已填入提示词，可直接生成或修改');
   }
 
@@ -428,7 +372,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
     parkKeyboard(context);
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty) {
-      showToast(context, '先写一句画面描述（或点「AI 描述当前画面」）');
+      showToast(context, '先写一句画面描述（或到「提炼」页让 AI 生成提示词）');
       return;
     }
     final repo = ref.read(imageRepositoryProvider);
@@ -454,12 +398,14 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
             negativePrompt: negative,
             cancelToken: cancel,
           );
-      final sessionId = widget.sessionId ??
-          ref.read(chatControllerProvider(widget.cardId)).session?.id;
+      final sessionId = _isGlobal
+          ? null
+          : (widget.sessionId ??
+              ref.read(chatControllerProvider(widget.cardId!)).session?.id);
       await repo.saveGenerated(
-        cardId: widget.cardId,
+        cardId: _scopeId,
         sessionId: sessionId,
-        messageId: widget.focusMessageId,
+        messageId: null,
         prompt: prompt,
         negative: negative,
         model: cfg.model,
@@ -468,8 +414,8 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
       );
       if (!mounted) return;
       _reload();
-      _tabs.animateTo(1);
-      showToast(context, '已生成并保存到图库');
+      _tabs.animateTo(_galleryTabIndex);
+      showToast(context, _isGlobal ? '已生成并保存到全局图库' : '已生成并保存到图库');
     } on ApiException catch (e) {
       if (mounted && e.kind != ApiErrorKind.cancelled) {
         showToast(context, e.userMessage);
@@ -483,10 +429,20 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
   }
 
   Future<void> _deleteImage(GeneratedImage image) async {
+    final String message;
+    if (_isGlobal) {
+      message = image.isGlobalScope
+          ? '这张图片将从全局图库中永久删除。'
+          : '这张图片将从全局图库中永久删除，同时也会从它所属角色卡的图库中消失。';
+    } else {
+      final cardName =
+          ref.read(chatControllerProvider(widget.cardId!)).card?.name ?? '';
+      message = '这张图片将从「$cardName」的图库中永久删除。';
+    }
     final ok = await showConfirmDialog(
       context,
       title: '删除图片',
-      message: '这张图片将从「${ref.read(chatControllerProvider(widget.cardId)).card?.name ?? ''}」的图库中永久删除。',
+      message: message,
       confirmText: '删除',
       danger: true,
     );
@@ -623,7 +579,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
                               Navigator.of(dialogContext).pop();
                               _prompt.text = image.prompt;
                               _negative.text = image.negativePrompt;
-                              _tabs.animateTo(0);
+                              _tabs.animateTo(_promptTabIndex);
                             },
                           ),
                           _viewerAction(
@@ -658,44 +614,235 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
 
   @override
   Widget build(BuildContext context) {
-    final chatState = ref.watch(chatControllerProvider(widget.cardId));
-    final cardName = chatState.card?.name ?? '';
+    final cardName = _isGlobal
+        ? ''
+        : (ref.watch(chatControllerProvider(widget.cardId!)).card?.name ?? '');
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          cardName.isEmpty ? '生图工作台' : '生图工作台 · $cardName',
+          _isGlobal
+              ? '生图工作台 · 全局'
+              : (cardName.isEmpty ? '生图工作台' : '生图工作台 · $cardName'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-        ),
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: <Widget>[
-            const Tab(text: '提示词字块'),
-            Tab(text: '图库（${_images.length}）'),
-          ],
         ),
       ),
       body: TabBarView(
         controller: _tabs,
         children: <Widget>[
-          _buildPromptTab(context, chatState),
+          if (!_isGlobal) _buildRefineTab(context, cardName),
+          _buildPromptTab(context, cardName),
           _buildGalleryTab(context),
         ],
+      ),
+      // 页签按钮放在屏幕底部（「提炼」「提示词字块」「图库」）
+      bottomNavigationBar: Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: SafeArea(
+          top: false,
+          child: TabBar(
+            controller: _tabs,
+            tabs: <Widget>[
+              if (!_isGlobal) const Tab(text: '提炼'),
+              const Tab(text: '提示词字块'),
+              Tab(text: '图库（${_images.length}）'),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildPromptTab(BuildContext context, ChatState chatState) {
+  /// 「提炼」页签（仅角色卡工作台）：用户输入一段内容 + 选提炼模型 → 提炼成生图提示词
+  /// → 自动填入「提示词字块」并保存字块，等用户确认后点「生成图片」。
+  Widget _buildRefineTab(BuildContext context, String cardName) {
+    final scheme = Theme.of(context).colorScheme;
+    final allConfigs = ref.watch(apiConfigsProvider);
+    final chatConfigs = allConfigs
+        .where((c) => c.kind == ApiConfig.kindChat)
+        .toList(growable: false);
+    final textConfig = _resolveTextConfig(chatConfigs);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                '输入提炼',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            Text(
+              '仅对「$cardName」生效',
+              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _refineInput,
+          maxLines: 10,
+          minLines: 5,
+          style: const TextStyle(fontSize: 14, height: 1.55),
+          decoration: const InputDecoration(
+            hintText: '输入一段场景、设定或剧情（角色外貌服饰、动作神态、场景光线、画风等），'
+                'AI 会把它提炼成生图提示词',
+          ),
+        ),
+        const SizedBox(height: 6),
+        // 提炼模型：只列对话模型
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: chatConfigs.isEmpty ? null : () => _pickTextConfig(chatConfigs),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.psychology_outlined,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    textConfig == null
+                        ? '提炼模型：未配置（先到「设置 → API 配置」添加对话模型）'
+                        : '提炼模型：${textConfig.name.isEmpty ? textConfig.model : textConfig.name} · ${textConfig.model}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (chatConfigs.isNotEmpty)
+                  Icon(
+                    Icons.expand_more_rounded,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: _refining
+              ? OutlinedButton.icon(
+                  onPressed: () => _refineCancel?.cancel('user_cancelled'),
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('取消提炼'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                  ),
+                )
+              : FilledButton.icon(
+                  onPressed: _refineToPrompt,
+                  icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                  label: const Text('提炼为生图提示词'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                  ),
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8, left: 2),
+          child: Text(
+            '用上面选中的提炼模型和内置技能「${ImagePromptSkill.name}」把输入内容提炼成生图提示词'
+            '（会附带当前角色卡的名字、设定与性格，用于补全角色外貌；输入内容仍为主，'
+            '与角色无关时不会硬套角色）。提炼完成后会自动填入「提示词字块」，确认或修改后再点「生成图片」。',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.5,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 输入提炼：把「提炼」页的输入交给对话模型，结果填入提示词字块并保存字块。
+  Future<void> _refineToPrompt() async {
+    if (_refining) return;
+    parkKeyboard(context);
+    final input = _refineInput.text.trim();
+    if (input.isEmpty) {
+      showToast(context, '先输入一段内容，再点「提炼为生图提示词」');
+      return;
+    }
+    final configs = ref.read(settingsRepositoryProvider).chatApiConfigs();
+    final config = _resolveTextConfig(configs);
+    if (config == null) {
+      showToast(context, '还没有可用的提炼模型：先到「设置 → API 配置」添加对话模型');
+      return;
+    }
+    final settings = ref.read(appSettingsProvider);
+    // 把当前角色卡一起交给提炼模型：输入片段往往没写角色外貌，靠角色设定补全
+    final card = ref.read(characterRepositoryProvider).byId(widget.cardId!);
+    final payload = ImagePromptSkill.buildRefineMessages(
+      text: input,
+      card: card,
+      systemPromptOverride: settings.imageSkillPrompt,
+    );
+    setState(() => _refining = true);
+    final cancel = CancelToken();
+    _refineCancel = cancel;
+    try {
+      final key = await ref.read(settingsRepositoryProvider).apiKey(config);
+      final buffer = StringBuffer();
+      await for (final event
+          in ref.read(openAiClientProvider).streamChat(
+                config: config,
+                apiKey: key,
+                messages: payload,
+                cancelToken: cancel,
+                maxTokens: 600,
+                temperature: 0.8,
+                topP: config.topP ?? settings.topP,
+              )) {
+        final delta = event.contentDelta;
+        if (delta != null) buffer.write(delta);
+      }
+      final prompt = ImagePromptSkill.cleanOutput(buffer.toString());
+      if (!mounted) return;
+      if (prompt.isEmpty) {
+        showToast(context, '提炼模型没有返回可用的提示词，稍后再试或换一个模型');
+        return;
+      }
+      _prompt.text = prompt;
+      await _saveBlock(title: _autoTitle(prompt), silent: true);
+      if (!mounted) return;
+      _tabs.animateTo(_promptTabIndex);
+      showToast(context, '已提炼并填入「提示词字块」，确认或修改后点「生成图片」');
+    } on ApiException catch (e) {
+      if (mounted && e.kind != ApiErrorKind.cancelled) {
+        showToast(context, e.userMessage);
+      }
+    } catch (e) {
+      if (mounted) showToast(context, '提炼失败：$e');
+    } finally {
+      _refineCancel = null;
+      if (mounted) setState(() => _refining = false);
+    }
+  }
+
+  Widget _buildPromptTab(BuildContext context, String cardName) {
     final scheme = Theme.of(context).colorScheme;
     final allConfigs = ref.watch(apiConfigsProvider);
     final imageConfigs =
         allConfigs.where((c) => c.isImage).toList(growable: false);
-    final chatConfigs = allConfigs
-        .where((c) => c.kind == ApiConfig.kindChat)
-        .toList(growable: false);
     final imageConfig = _resolveImageConfig(imageConfigs);
-    final textConfig = _resolveTextConfig(chatConfigs);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -713,7 +860,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
               ),
             ),
             Text(
-              '仅对「${chatState.card?.name ?? ''}」生效',
+              _isGlobal ? '全局字块（不归属任何角色卡）' : '仅对「$cardName」生效',
               style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
           ],
@@ -776,90 +923,35 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
             ),
           ),
         ),
-        // 描述模型：只列对话模型
-        InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: chatConfigs.isEmpty ? null : () => _pickTextConfig(chatConfigs),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  Icons.psychology_outlined,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    textConfig == null
-                        ? '描述模型：未配置（先到「设置 → API 配置」添加对话模型）'
-                        : '描述模型：${textConfig.name.isEmpty ? textConfig.model : textConfig.name} · ${textConfig.model}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: scheme.onSurfaceVariant,
-                    ),
+        // 提示词字块页签只负责「确认提示词并开始生图」；
+        // 选提炼模型 / 让 AI 生成提示词统一由「提炼」页签承担（全局工作台没有该页签）
+        SizedBox(
+          width: double.infinity,
+          child: _generating
+              ? OutlinedButton.icon(
+                  onPressed: () => _generateCancel?.cancel('user_cancelled'),
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('取消生成'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                  ),
+                )
+              : FilledButton.icon(
+                  onPressed: _generate,
+                  icon: const Icon(Icons.image_rounded, size: 18),
+                  label: const Text('生成图片'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
                   ),
                 ),
-                if (chatConfigs.isNotEmpty)
-                  Icon(
-                    Icons.expand_more_rounded,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _describing ? null : _describeScene,
-                icon: _describing
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.auto_fix_high_rounded, size: 18),
-                label: Text(_describing ? '正在描述…' : 'AI 描述当前画面'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _generating
-                  ? OutlinedButton.icon(
-                      onPressed: () =>
-                          _generateCancel?.cancel('user_cancelled'),
-                      icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                      label: const Text('取消生成'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(46),
-                      ),
-                    )
-                  : FilledButton.icon(
-                      onPressed: _generate,
-                      icon: const Icon(Icons.image_rounded, size: 18),
-                      label: const Text('生成图片'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(46),
-                      ),
-                    ),
-            ),
-          ],
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 2),
           child: Text(
-            '「AI 描述当前画面」会调用上面选中的对话模型，用内置技能「${ImagePromptSkill.name}」'
-            '把当前画面提炼成提示词；确认或修改后再点「生成图片」。',
+            _isGlobal
+                ? '全局工作台不绑定聊天记录：直接写提示词点「生成图片」即可；'
+                    '这里生成的图片只保存在全局图库，不会出现在任何角色卡的图库里。'
+                : '确认或修改提示词后点「生成图片」；需要 AI 生成提示词请到「提炼」页签。',
             style: TextStyle(
               fontSize: 11,
               height: 1.5,
@@ -892,7 +984,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Center(
               child: Text(
-                '还没有字块：点「AI 描述当前画面」或「存为字块」保存提示词',
+                '还没有字块：点「存为字块」保存当前提示词，或到「提炼」页让 AI 生成',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
@@ -979,12 +1071,16 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
   Widget _buildGalleryTab(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (_images.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.photo_library_outlined,
-        title: '这张角色卡的图库还是空的',
-        description: '在「提示词字块」里写好描述并点「生成图片」，'
-            '或在聊天里长按一条回复选「生成当前图片」。\n'
-            '图库按角色卡隔离，不同卡的图片不会混在一起。',
+        title: _isGlobal ? '全局图库还是空的' : '这张角色卡的图库还是空的',
+        description: _isGlobal
+            ? '在「提示词字块」里写好描述并点「生成图片」，'
+                '或在各角色卡的生图工作台里生成图片——所有角色卡的图片都会汇总到这里。\n'
+                '删除角色卡后，它的图片也会保留在全局图库。'
+            : '在「提示词字块」里写好描述并点「生成图片」，'
+                '或在「提炼」里输入一段内容让 AI 提炼成提示词。\n'
+                '图库按角色卡隔离，不同卡的图片不会混在一起；删除角色卡后图片会回退到全局图库。',
       );
     }
     final repo = ref.read(imageRepositoryProvider);

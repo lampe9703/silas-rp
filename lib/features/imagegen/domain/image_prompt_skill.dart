@@ -95,6 +95,48 @@ class ImagePromptSkill {
     ];
   }
 
+  /// 自由输入提炼：用户在工作台「提炼」页输入一段内容，直接提炼成生图提示词。
+  ///
+  /// [card] 非空时会把角色卡的名字、设定（节选）与性格一起带上：输入片段常常只写
+  /// 动作/场景、不写角色长相，带上角色信息能让提示词自动补全外貌与服饰；
+  /// 同时明确「输入内容为主、与角色无关时不要硬塞」，避免画猫画风景也套上角色。
+  static List<Map<String, String>> buildRefineMessages({
+    required String text,
+    CharacterCard? card,
+    String systemPromptOverride = '',
+  }) {
+    final clean = text.trim();
+    final buffer = StringBuffer();
+    if (card != null) {
+      buffer.writeln('角色信息（用于补全这个角色的外貌、发型发色、服饰与身份；'
+          '如果下面输入内容与该角色无关，不要把角色硬写进画面）：');
+      buffer.writeln('角色名：${card.name}');
+      final desc = card.description.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (desc.isNotEmpty) {
+        buffer.writeln('角色设定（节选）：${_clip(desc, 800)}');
+      }
+      final persona = card.personality.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (persona.isNotEmpty) {
+        buffer.writeln('性格：${_clip(persona, 200)}');
+      }
+      buffer.writeln();
+    }
+    buffer.writeln('输入内容：');
+    buffer.writeln(clean);
+    buffer.writeln();
+    buffer.writeln('请以输入内容为主，提炼「最后一刻」的画面，直接输出一段生图提示词。');
+    return <Map<String, String>>[
+      <String, String>{
+        'role': 'system',
+        'content': resolveSystemPrompt(systemPromptOverride),
+      },
+      <String, String>{
+        'role': 'user',
+        'content': buffer.toString().trim(),
+      },
+    ];
+  }
+
   /// 从长按菜单进来时只取到被长按的那条消息为止（含）。
   static List<ChatMessage> _selectMessages(
     List<ChatMessage> messages,

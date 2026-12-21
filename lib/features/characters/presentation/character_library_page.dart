@@ -9,6 +9,8 @@ import '../../../shared/glass_route.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../editor/presentation/card_editor_page.dart';
+import '../../imagegen/presentation/image_workbench_page.dart';
+import '../../tts/data/tts_cache.dart';
 import '../data/card_import_service.dart';
 import '../data/character_dao.dart';
 import '../data/character_repository.dart';
@@ -79,6 +81,14 @@ class _CharacterLibraryPageState extends ConsumerState<CharacterLibraryPage> {
               PopupMenuItem(value: CardSort.lastChat, child: Text('最近聊天')),
               PopupMenuItem(value: CardSort.name, child: Text('名称')),
             ],
+          ),
+          // 全局生图工作台：与「导入角色卡」同一行，汇总所有角色卡与全局生成的图片
+          IconButton(
+            tooltip: '生图工作台（全局）',
+            onPressed: () => Navigator.of(context).push(
+              glassPageRoute<void>(const ImageWorkbenchPage.global()),
+            ),
+            icon: const Icon(Icons.photo_library_outlined),
           ),
           IconButton(
             tooltip: '导入角色卡',
@@ -517,12 +527,15 @@ Future<void> showCharacterActions(
                 final confirmed = await showConfirmDialog(
                   context,
                   title: '删除角色卡',
-                  message: '「${card.name}」及其全部会话记录都会被删除，且无法恢复。',
+                  message: '「${card.name}」及其全部会话记录都会被删除，且无法恢复。\n'
+                      '已生成的生图作品会保留，并自动回退到全局生图工作台。',
                   confirmText: '删除',
                   danger: true,
                 );
                 if (!confirmed) return;
                 await repo.delete(card);
+                // 角色卡下的会话都被删了，对应的 TTS 语音缓存也一起清掉
+                await TtsCache.clearCard(card.id);
                 ref.read(characterListProvider.notifier).refresh();
                 if (context.mounted) showToast(context, '已删除');
               },

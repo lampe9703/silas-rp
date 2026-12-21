@@ -27,6 +27,7 @@ import '../../imagegen/presentation/image_workbench_page.dart';
 import '../../settings/domain/settings_models.dart';
 import '../../settings/presentation/api_config_edit_page.dart';
 import '../../tts/data/tts_service.dart';
+import '../../tts/presentation/message_tts_button.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key, required this.cardId});
@@ -185,16 +186,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 icon: const Icon(Icons.more_vert_rounded),
                 onCanceled: () => parkKeyboard(context),
                 onSelected: (value) => _onMenuAction(value, state, controller),
+                // 新建会话 / 生成参数 / 清空与删除会话已从菜单移除：
+                // 新建与删除在会话列表里操作，生成参数在卡库长按角色卡调整。
                 itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'new', child: Text('新建会话')),
                   PopupMenuItem(value: 'greeting', child: Text('切换开场白')),
-                  PopupMenuItem(value: 'params', child: Text('生成参数')),
                   PopupMenuItem(value: 'reasoning', child: Text('查看思考过程')),
                   PopupMenuItem(value: 'imagegen', child: Text('生图工作台')),
                   PopupMenuItem(value: 'tts', child: Text('朗读短句')),
                   PopupMenuItem(value: 'export', child: Text('导出聊天记录')),
-                  PopupMenuItem(value: 'clear', child: Text('清空当前对话')),
-                  PopupMenuItem(value: 'delete', child: Text('删除当前会话')),
                 ],
               ),
             ),
@@ -240,6 +239,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                       userName: ref
                                           .watch(appSettingsProvider)
                                           .userName,
+                                      ttsButton: _ttsButtonFor(
+                                          state.messages.first, state),
                                       onTapAudit: () =>
                                           _showAudit(state.messages.first),
                                       onLongPress: () => _showMessageActions(
@@ -270,6 +271,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                     cardAvatar: avatarFile,
                                     userName:
                                         ref.watch(appSettingsProvider).userName,
+                                    ttsButton: _ttsButtonFor(message, state),
                                     onTapAudit: () => _showAudit(message),
                                     onLongPress: () => _showMessageActions(
                                       context,
@@ -745,14 +747,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     ChatController controller,
   ) async {
     switch (value) {
-      case 'new':
-        controller.newSession();
-        break;
       case 'greeting':
         await _showGreetings(state, controller);
-        break;
-      case 'params':
-        await _showGenerationParams(state);
         break;
       case 'reasoning':
         await _showReasoning(state);
@@ -774,28 +770,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       case 'export':
         await _showExportSheet(state);
         break;
-      case 'clear':
-        final ok = await showConfirmDialog(
-          context,
-          title: '清空当前对话',
-          message: '当前会话的所有消息会被删除（角色卡本身不受影响）。',
-          confirmText: '清空',
-          danger: true,
-        );
-        if (ok) controller.clearMessages();
-        break;
-      case 'delete':
-        final session = state.session;
-        if (session == null) return;
-        final ok = await showConfirmDialog(
-          context,
-          title: '删除会话',
-          message: '该会话的全部消息将被永久删除。',
-          confirmText: '删除',
-          danger: true,
-        );
-        if (ok) controller.deleteSession(session.id);
-        break;
     }
   }
 
@@ -809,7 +783,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isLastAssistant = message.role == ChatRole.assistant &&
         state.messages.isNotEmpty &&
         state.messages.last.id == message.id;
-    final tts = ref.read(ttsServiceProvider);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -827,51 +800,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 if (context.mounted) showToast(context, '已复制');
               },
             ),
-            // 朗读这条内容：正在读它时变成「停止朗读」
-            ListenableBuilder(
-              listenable: Listenable.merge([tts.status, tts.currentKey]),
-              builder: (context, _) {
-                final active = tts.currentKey.value == message.id &&
-                    tts.status.value != TtsPlaybackStatus.idle;
-                final loading = active &&
-                    tts.status.value == TtsPlaybackStatus.loading;
-                return ListTile(
-                  leading: Icon(
-                    active
-                        ? Icons.stop_circle_outlined
-                        : Icons.volume_up_rounded,
-                  ),
-                  title: Text(
-                    loading ? '取消朗读（生成中…）' : (active ? '停止朗读' : '朗读'),
-                  ),
-                  subtitle: const Text(
-                    '用已保存的语音模型朗读这条内容',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    if (active) {
-                      tts.stop();
-                    } else {
-                      _speak(message.content, key: message.id);
-                    }
-                  },
-                );
-              },
-            ),
-            if (message.isAssistant)
-              ListTile(
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('生成当前图片'),
-                subtitle: const Text(
-                  '用内置技能把这条回复的画面写成提示词',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _openImageWorkbenchForMessage(message, state);
-                },
-              ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: Text(message.isUser ? '编辑并重新生成' : '编辑内容'),
@@ -910,7 +838,24 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  /// 朗读一段文本（消息内容 / 短句）。没配语音模型时给出提示。
+  /// 助手消息气泡下方的朗读按钮：只在生成完成、有正文且有会话时显示。
+  Widget? _ttsButtonFor(ChatMessage message, ChatState state) {
+    final session = state.session;
+    if (session == null ||
+        !message.isAssistant ||
+        message.status != MessageStatus.done ||
+        message.content.trim().isEmpty) {
+      return null;
+    }
+    return MessageTtsButton(
+      cardId: widget.cardId,
+      sessionId: session.id,
+      messageId: message.id,
+      text: message.content,
+    );
+  }
+
+  /// 朗读一段文本（「朗读短句」用）。没配语音模型时给出提示。
   Future<void> _speak(String rawText, {String? key}) async {
     final tts = ref.read(ttsServiceProvider);
     final text = TtsService.prepareText(rawText);
@@ -1029,24 +974,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     if (text != null && text.trim().isNotEmpty) {
       await _speak(text, key: 'quick:${text.hashCode}');
     }
-  }
-
-  /// 长按消息「生成当前图片」：带着这条消息进生图工作台，自动跑一次 AI 描述。
-  Future<void> _openImageWorkbenchForMessage(
-    ChatMessage message,
-    ChatState state,
-  ) async {
-    parkKeyboard(context);
-    await Navigator.of(context).push(
-      glassPageRoute<void>(
-        ImageWorkbenchPage(
-          cardId: widget.cardId,
-          sessionId: state.session?.id,
-          focusMessageId: message.id,
-          autoDescribe: true,
-        ),
-      ),
-    );
   }
 
   Future<void> _editMessage(
@@ -1211,13 +1138,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     }
   }
 
-  /// 生成参数：改为按「这张卡」设置（原来改的是全局值，会波及所有卡）。
-  /// 全局默认仍在设置页里调。
-  Future<void> _showGenerationParams(ChatState state) async {
-    final card = state.card;
-    if (card == null) return;
-    await showCardGenerationSheet(context, ref, card);
-  }
 }
 
 /// 角色卡封面模糊背景

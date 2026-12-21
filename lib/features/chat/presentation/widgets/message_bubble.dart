@@ -18,6 +18,7 @@ class MessageBubble extends StatelessWidget {
     required this.onLongPress,
     this.onTapAudit,
     this.userName = '',
+    this.ttsButton,
   });
 
   final ChatMessage message;
@@ -30,6 +31,9 @@ class MessageBubble extends StatelessWidget {
 
   /// 主角姓名：正文里的 `{{user}}` / `user` 替换成它
   final String userName;
+
+  /// 助手气泡下方的朗读按钮（由聊天页传入，内部自己处理缓存与播放状态）
+  final Widget? ttsButton;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +225,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ),
                 GestureDetector(onLongPress: onLongPress, child: bubble),
+                if (ttsButton != null) ttsButton!,
                 if (message.isAssistant &&
                     message.status == MessageStatus.done &&
                     message.tokenCount != null)

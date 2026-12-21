@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../tts/data/tts_cache.dart';
 
 import '../../../app_providers.dart';
 import '../../characters/data/world_snippet_io.dart';
@@ -224,6 +225,7 @@ class _DataManagePageState extends ConsumerState<DataManagePage> {
     try {
       await ref.read(settingsRepositoryProvider).clearAllSecrets();
       ref.read(databaseProvider).wipeAll();
+      await TtsCache.clearAll();
       ref.invalidate(characterListProvider);
       ref.invalidate(statsProvider);
       ref.invalidate(apiConfigsProvider);

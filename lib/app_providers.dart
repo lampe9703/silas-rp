@@ -90,6 +90,7 @@ final characterRepositoryProvider = Provider<CharacterRepository>(
     dao: ref.watch(characterDaoProvider),
     avatars: ref.watch(avatarStorageProvider),
     generation: ref.watch(cardGenerationDaoProvider),
+    imageDao: ref.watch(imageDaoProvider),
   ),
 );
 

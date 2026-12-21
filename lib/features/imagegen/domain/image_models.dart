@@ -35,6 +35,12 @@ class ImageGenConfig {
       );
 }
 
+/// 全局图库（不归属任何角色卡）的 card_id 占位值。
+///
+/// 全局工作台生成的图片直接记这个值；删除角色卡时，该卡的图片也会改挂到它名下，
+/// 从而保留在全局图库中，不再出现在任何角色卡的图库。
+const String kGlobalImageScopeId = '__global__';
+
 /// 一张已生成的图片。文件落在应用支持目录 `images/<cardId>/<id>.<ext>`，
 /// 数据库只存相对路径（绝对路径在换机/重装后会失效）。
 ///
@@ -67,6 +73,9 @@ class GeneratedImage {
   final String size;
   final String filePath;
   final int createdAt;
+
+  /// 是否属于全局图库（不归属任何角色卡）
+  bool get isGlobalScope => cardId == kGlobalImageScopeId;
 
   factory GeneratedImage.fromRow(Map<String, Object?> row) => GeneratedImage(
         id: row['id']! as String,

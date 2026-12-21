@@ -51,6 +51,9 @@ class ImageRepository {
 
   List<GeneratedImage> images(String cardId) => _dao.imagesByCard(cardId);
 
+  /// 全局图库：所有角色卡 + 全局生成的图片
+  List<GeneratedImage> allImages() => _dao.allImages();
+
   Future<GeneratedImage> saveGenerated({
     required String cardId,
     String? sessionId,

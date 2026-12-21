@@ -3,8 +3,9 @@ import '../domain/image_models.dart';
 
 /// 生图数据访问：生成的图片记录 + 提示词字块。
 ///
-/// 两张表都带 `card_id` 外键（随角色卡删除级联），所有查询按卡过滤——
-/// 不同角色卡之间的图库互不可见。
+/// 两张表都不带外键（v20 起）：角色卡图库按 card_id 过滤、互不可见；
+/// 全局图库用 [kGlobalImageScopeId] 作为 card_id，查看全部图片用 [allImages]。
+/// 删除角色卡时由 [releaseCard] 把该卡图片改挂到全局、字块随卡删除。
 class ImageDao {
   ImageDao(this._db);
 
@@ -19,6 +20,31 @@ class ImageDao {
       [cardId],
     );
     return rows.map(GeneratedImage.fromRow).toList();
+  }
+
+  /// 全局图库：所有已生成的图片（各角色卡 + 全局自己生成的）。
+  List<GeneratedImage> allImages() {
+    final rows = _db.select(
+      'SELECT * FROM generated_images ORDER BY created_at DESC, id DESC',
+    );
+    return rows.map(GeneratedImage.fromRow).toList();
+  }
+
+  /// 角色卡被删除时调用：该卡的生图作品改挂到全局图库（保留），字块随卡删除。
+  /// 返回被保留的图片数量。
+  int releaseCard(String cardId) {
+    final moved = countByCard(cardId);
+    _db.transaction(() {
+      _db.execute(
+        'UPDATE generated_images SET card_id = ? WHERE card_id = ?',
+        [kGlobalImageScopeId, cardId],
+      );
+      _db.execute(
+        'DELETE FROM image_prompt_blocks WHERE card_id = ?',
+        [cardId],
+      );
+    });
+    return moved;
   }
 
   void insertImage(GeneratedImage image) {

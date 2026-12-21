@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 19;
+const int kSchemaVersion = 20;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,56 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v20：生图作品与提示词字块去掉对 character_cards 的外键级联。
+///
+/// 之前两张表都带 ON DELETE CASCADE，删除角色卡会把生图作品一起删掉。
+/// 现在图片要能回退到全局图库（card_id = '__global__'），所以重建两张表、
+/// 去掉外键：
+/// - 删除角色卡时由 CharacterRepository 调 ImageDao.releaseCard 把该卡图片
+///   改挂到全局，字块随卡删除；
+/// - 全局工作台生成的图片直接记 card_id = '__global__'，不归属任何角色卡。
+const List<String> kSchemaV20 = <String>[
+  '''
+CREATE TABLE generated_images_v20 (
+  id         TEXT    PRIMARY KEY,
+  card_id    TEXT    NOT NULL,
+  session_id TEXT,
+  message_id TEXT,
+  prompt     TEXT    NOT NULL DEFAULT '',
+  negative   TEXT    NOT NULL DEFAULT '',
+  model      TEXT    NOT NULL DEFAULT '',
+  size       TEXT    NOT NULL DEFAULT '',
+  file_path  TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+)
+''',
+  'INSERT INTO generated_images_v20 '
+      '(id, card_id, session_id, message_id, prompt, negative, model, size, file_path, created_at) '
+      'SELECT id, card_id, session_id, message_id, prompt, negative, model, size, file_path, created_at '
+      'FROM generated_images',
+  'DROP TABLE generated_images',
+  'ALTER TABLE generated_images_v20 RENAME TO generated_images',
+  'CREATE INDEX idx_generated_images_card ON generated_images(card_id, created_at DESC)',
+  '''
+CREATE TABLE image_prompt_blocks_v20 (
+  id         TEXT    PRIMARY KEY,
+  card_id    TEXT    NOT NULL,
+  title      TEXT    NOT NULL DEFAULT '',
+  content    TEXT    NOT NULL DEFAULT '',
+  negative   TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)
+''',
+  'INSERT INTO image_prompt_blocks_v20 '
+      '(id, card_id, title, content, negative, created_at, updated_at) '
+      'SELECT id, card_id, title, content, negative, created_at, updated_at '
+      'FROM image_prompt_blocks',
+  'DROP TABLE image_prompt_blocks',
+  'ALTER TABLE image_prompt_blocks_v20 RENAME TO image_prompt_blocks',
+  'CREATE INDEX idx_image_prompt_blocks_card ON image_prompt_blocks(card_id, updated_at DESC)',
 ];
 
 /// v19：API 配置新增「语音模型」用途（kind = 'tts'），音色存 tts_voice。

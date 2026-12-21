@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -18,6 +19,7 @@ import '../../../characters/domain/character_card.dart';
 import '../../../settings/data/settings_repository.dart';
 import '../../../settings/domain/settings_models.dart';
 import '../../../stats/domain/usage_models.dart';
+import '../../../tts/data/tts_cache.dart';
 import '../../data/message_dao.dart';
 import '../../data/session_dao.dart';
 import '../../domain/chat_models.dart';
@@ -241,6 +243,10 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   void deleteSession(String sessionId) {
     _sessionDao.delete(sessionId);
     final card = state.card;
+    // 删除会话时一并清掉该会话的 TTS 语音缓存
+    if (card != null) {
+      unawaited(TtsCache.clearSession(cardId: card.id, sessionId: sessionId));
+    }
     if (card == null) return;
     var sessions = _sessionDao.listByCard(card.id);
     ChatSession session;
@@ -273,10 +279,13 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   /// 批量删除会话（多选管理用）
   void deleteSessions(List<String> sessionIds) {
     if (sessionIds.isEmpty) return;
+    final card = state.card;
     for (final id in sessionIds) {
       _sessionDao.delete(id);
+      if (card != null) {
+        unawaited(TtsCache.clearSession(cardId: card.id, sessionId: id));
+      }
     }
-    final card = state.card;
     if (card == null) return;
     var sessions = _sessionDao.listByCard(card.id);
     ChatSession session;
@@ -309,6 +318,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     final card = state.card;
     if (session == null || card == null) return;
     _sessionDao.clearMessages(session.id);
+    unawaited(TtsCache.clearSession(cardId: card.id, sessionId: session.id));
     final refreshed = _sessionDao.byId(session.id)!;
     _seedGreeting(card, refreshed, refreshed.greetingSeq);
     final messages = _loadPage(session.id);
@@ -326,6 +336,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     final card = state.card;
     if (session == null || card == null) return;
     _sessionDao.clearMessages(session.id);
+    unawaited(TtsCache.clearSession(cardId: card.id, sessionId: session.id));
     _sessionDao.setGreetingSeq(session.id, index);
     _seedGreeting(card, _sessionDao.byId(session.id)!, index);
     final messages = _loadPage(session.id);
@@ -826,7 +837,19 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     if (trimmed.isEmpty) return;
     _messageDao.updateContentById(message.id, trimmed, null);
     _patchMessage(message.id, content: trimmed);
+    _removeMessageTtsCache(message);
     _refreshSessionMeta();
+  }
+
+  /// 消息内容变了/被删了，对应的 TTS 缓存也清掉（文件名里也有文本哈希，这里顺手清理旧文件）
+  void _removeMessageTtsCache(ChatMessage message) {
+    final cardId = state.card?.id ?? '';
+    if (cardId.isEmpty) return;
+    unawaited(TtsCache.removeMessage(
+      cardId: cardId,
+      sessionId: message.sessionId,
+      messageId: message.id,
+    ));
   }
 
   /// 编辑用户消息后重新生成：删除该条之后的全部消息并重发
@@ -837,6 +860,10 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     if (trimmed.isEmpty) return;
     _messageDao.updateContentById(message.id, trimmed, null);
     _messageDao.deleteFrom(session.id, message.seq + 1);
+    _removeMessageTtsCache(message);
+    for (final removed in state.messages.where((m) => m.seq > message.seq)) {
+      _removeMessageTtsCache(removed);
+    }
     final kept = state.messages.where((m) => m.seq <= message.seq).toList();
     final updated = kept.map((m) {
       if (m.id == message.id) return m.copyWith(content: trimmed);
@@ -848,6 +875,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
 
   void deleteMessage(ChatMessage message) {
     _messageDao.delete(message.id);
+    _removeMessageTtsCache(message);
     state = state.copyWith(
       messages: state.messages.where((m) => m.id != message.id).toList(),
     );
