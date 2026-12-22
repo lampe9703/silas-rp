@@ -126,6 +126,7 @@ class ChatMessage {
     required this.seq,
     required this.role,
     this.content = '',
+    this.bubbles = const <String>[],
     this.reasoning = '',
     this.auditJson = '',
     this.statusSnapshot = '',
@@ -149,6 +150,12 @@ class ChatMessage {
   final int seq;
   final ChatRole role;
   final String content;
+
+  /// 「连发多条聊天消息」协议解析出的气泡列表。
+  ///
+  /// 空列表 = 单条消息（老数据或回退纯文本）；非空时 [content] 为各气泡
+  /// 按换行拼接的文本（导出、上下文、朗读都用 content），界面按这里逐条渲染。
+  final List<String> bubbles;
 
   /// 模型的思考过程（reasoning_content）。
   ///
@@ -190,6 +197,7 @@ class ChatMessage {
         seq: (row['seq'] as int?) ?? 0,
         role: ChatRoleX.parse(row['role'] as String?),
         content: (row['content'] as String?) ?? '',
+        bubbles: _decodeBubbles(row['bubbles']),
         reasoning: (row['reasoning'] as String?) ?? '',
         auditJson: (row['audit'] as String?) ?? '',
         statusSnapshot: (row['status_snapshot'] as String?) ?? '',
@@ -208,12 +216,30 @@ class ChatMessage {
         updatedAt: (row['updated_at'] as int?) ?? 0,
       );
 
+  static List<String> _decodeBubbles(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) return const <String>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {
+      // 损坏的 bubbles 数据按单条消息处理
+    }
+    return const <String>[];
+  }
+
   Map<String, Object?> toRow() => <String, Object?>{
         'id': id,
         'session_id': sessionId,
         'seq': seq,
         'role': role.name,
         'content': content,
+        'bubbles': bubbles.isEmpty ? '' : jsonEncode(bubbles),
         'status': status.name,
         'variant_group': variantGroup,
         'variant_index': variantIndex,
@@ -249,6 +275,7 @@ class ChatMessage {
 
   ChatMessage copyWith({
     String? content,
+    List<String>? bubbles,
     String? reasoning,
     String? auditJson,
     String? statusSnapshot,
@@ -269,6 +296,7 @@ class ChatMessage {
         seq: seq,
         role: role,
         content: content ?? this.content,
+        bubbles: bubbles ?? this.bubbles,
         reasoning: reasoning ?? this.reasoning,
         auditJson: auditJson ?? this.auditJson,
         statusSnapshot: statusSnapshot ?? this.statusSnapshot,

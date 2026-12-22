@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../core/db/app_database.dart';
 import '../../../core/utils/ids.dart';
 import '../../../core/utils/time_utils.dart';
@@ -82,6 +84,47 @@ INSERT INTO messages (
     return message;
   }
 
+  /// 整条插入（保留给定 id / seq / createdAt 等全部字段）。
+  ///
+  /// 「连发多条」拆出的独立消息用这个写入：每条气泡各自是一条完整消息记录，
+  /// 有自己的 id、seq 与时间戳，可单独朗读、复制、编辑、删除。
+  void insertMessage(ChatMessage message) {
+    _db.execute(
+      '''
+INSERT INTO messages (
+  id, session_id, seq, role, content, bubbles, reasoning, audit,
+  status_snapshot, status, variant_group, variant_index, is_active_variant,
+  excluded_from_context, token_count, model, api_config_id, error_message,
+  finish_reason, latency_ms, created_at, updated_at
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+''',
+      <Object?>[
+        message.id,
+        message.sessionId,
+        message.seq,
+        message.role.name,
+        message.content,
+        message.bubbles.isEmpty ? '' : jsonEncode(message.bubbles),
+        message.reasoning,
+        message.auditJson,
+        message.statusSnapshot,
+        message.status.name,
+        message.variantGroup,
+        message.variantIndex,
+        message.isActiveVariant ? 1 : 0,
+        message.excludedFromContext ? 1 : 0,
+        message.tokenCount,
+        message.model,
+        message.apiConfigId,
+        message.errorMessage,
+        message.finishReason,
+        message.latencyMs,
+        message.createdAt,
+        message.updatedAt,
+      ],
+    );
+  }
+
   /// 流式增量写入：只更新 content 单列
   void updateContent(String messageId, String content) {
     _db.execute(
@@ -110,6 +153,7 @@ INSERT INTO messages (
     String messageId, {
     required MessageStatus status,
     required String content,
+    String? bubbles,
     String? reasoning,
     int? tokenCount,
     String? finishReason,
@@ -118,13 +162,15 @@ INSERT INTO messages (
     String? statusSnapshot,
   }) {
     _db.execute(
-      'UPDATE messages SET content = ?, status = ?, token_count = ?, '
+      'UPDATE messages SET content = ?, bubbles = COALESCE(?, bubbles), '
+      'status = ?, token_count = ?, '
       'finish_reason = ?, latency_ms = ?, error_message = ?, '
       'reasoning = COALESCE(?, reasoning), '
       'status_snapshot = COALESCE(?, status_snapshot), updated_at = ? '
       'WHERE id = ?',
       [
         content,
+        bubbles,
         status.name,
         tokenCount,
         finishReason,
@@ -202,8 +248,9 @@ INSERT INTO messages (
   }
 
   void updateContentById(String messageId, String content, int? tokenCount) {
+    // 编辑过内容后旧的气泡拆分失效，清空 bubbles 按单条消息渲染
     _db.execute(
-      'UPDATE messages SET content = ?, token_count = ?, updated_at = ? WHERE id = ?',
+      'UPDATE messages SET content = ?, bubbles = \'\', token_count = ?, updated_at = ? WHERE id = ?',
       [content, tokenCount, nowMs(), messageId],
     );
   }

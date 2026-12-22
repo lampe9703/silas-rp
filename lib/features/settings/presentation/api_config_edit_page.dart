@@ -292,10 +292,10 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             padding: const EdgeInsets.only(top: 6, left: 2),
             child: Text(
               _isImage
-                  ? '生图模型供生图工作台使用：调用 Base URL 下的 /images/generations 接口。'
+                  ? '用于生图工作台，通过 OpenAI 兼容的图片生成接口调用。'
                   : _isTts
-                      ? '语音模型供朗读使用：调用 Base URL 下的 /audio/speech 接口。'
-                      : '对话模型供聊天使用；「设为默认配置」只对对话模型生效。',
+                      ? '用于消息朗读，通过 OpenAI 兼容的语音合成接口调用。'
+                      : '用于对话与生图提炼；仅对话模型可设为默认配置。',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -304,7 +304,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           TextField(
             controller: _name,
             decoration: const InputDecoration(
-              hintText: '便于识别的名字，如「主力 GPT」',
+              hintText: '用于区分不同配置，如「对话模型」',
             ),
           ),
           const SizedBox(height: 14),
@@ -336,7 +336,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             enableSuggestions: false,
             autocorrect: false,
             decoration: InputDecoration(
-              hintText: isNew ? 'sk-...（本地服务可不填）' : '留空表示不修改已保存的 Key',
+              hintText: isNew ? '请输入 API Key（无需鉴权的服务可留空）' : '留空表示不修改已保存的 Key',
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscure
@@ -351,7 +351,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 2),
             child: Text(
-              'Key 保存在系统 Keychain / Keystore，不写入数据库，也不会出现在日志里。',
+              'API Key 将加密保存在系统安全存储中，不会明文写入数据库。',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -376,14 +376,14 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             TextField(
               controller: _ttsVoice,
               decoration: const InputDecoration(
-                hintText: 'alloy / nova / shimmer（留空用服务端默认）',
+                hintText: '如 alloy / nova（留空使用服务端默认音色）',
               ),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 6, left: 2),
               child: Text(
                 '常见音色：alloy / ash / echo / fable / onyx / nova / shimmer 等；'
-                '实际可用音色与返回格式以服务端文档为准，朗读固定请求 mp3。',
+                '可用音色以服务端文档为准。',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),
@@ -408,8 +408,7 @@ class _ApiConfigEditPageState extends ConsumerState<ApiConfigEditPage> {
             Padding(
               padding: const EdgeInsets.only(top: 6, left: 2),
               child: Text(
-                '调用 OpenAI 兼容的 /images/generations 接口，兼容 b64_json 与 url 两种返回；'
-                '接本地 ComfyUI 桥接时选 auto 可保留工作流原生尺寸。',
+                '支持 OpenAI 兼容的图片生成接口；选择 auto 时由服务端决定输出尺寸。',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),

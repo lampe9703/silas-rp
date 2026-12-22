@@ -18,7 +18,7 @@ import '../domain/image_models.dart';
 import '../domain/image_prompt_skill.dart';
 
 /// 生图工作台：
-/// - 角色卡工作台有三个页签（位于屏幕底部）：「提炼」「提示词字块」「图库」。
+/// - 角色卡工作台有三个页签（位于标题栏下方）：「提炼」「提示词字块」「图库」。
 ///   「提炼」只用于输入一段内容并选提炼模型，把内容提炼成生图提示词，
 ///   完成后自动填入「提示词字块」等用户确认后再生成。
 /// - 全局工作台（[ImageWorkbenchPage.global]）只有「提示词字块」「图库」两个页签：
@@ -627,6 +627,15 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        // 页签按钮放回标题栏下方（「提炼」「提示词字块」「图库」）
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: <Widget>[
+            if (!_isGlobal) const Tab(text: '提炼'),
+            const Tab(text: '提示词字块'),
+            Tab(text: '图库（${_images.length}）'),
+          ],
+        ),
       ),
       body: TabBarView(
         controller: _tabs,
@@ -635,21 +644,6 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
           _buildPromptTab(context, cardName),
           _buildGalleryTab(context),
         ],
-      ),
-      // 页签按钮放在屏幕底部（「提炼」「提示词字块」「图库」）
-      bottomNavigationBar: Material(
-        color: Theme.of(context).colorScheme.surface,
-        child: SafeArea(
-          top: false,
-          child: TabBar(
-            controller: _tabs,
-            tabs: <Widget>[
-              if (!_isGlobal) const Tab(text: '提炼'),
-              const Tab(text: '提示词字块'),
-              Tab(text: '图库（${_images.length}）'),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -692,8 +686,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
           minLines: 5,
           style: const TextStyle(fontSize: 14, height: 1.55),
           decoration: const InputDecoration(
-            hintText: '输入一段场景、设定或剧情（角色外貌服饰、动作神态、场景光线、画风等），'
-                'AI 会把它提炼成生图提示词',
+            hintText: '输入场景、设定或剧情描述，由 AI 提炼为生图提示词',
           ),
         ),
         const SizedBox(height: 6),
@@ -758,9 +751,8 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 2),
           child: Text(
-            '用上面选中的提炼模型和内置技能「${ImagePromptSkill.name}」把输入内容提炼成生图提示词'
-            '（会附带当前角色卡的名字、设定与性格，用于补全角色外貌；输入内容仍为主，'
-            '与角色无关时不会硬套角色）。提炼完成后会自动填入「提示词字块」，确认或修改后再点「生成图片」。',
+            '提炼时会参考当前角色卡设定补全角色外貌，以输入内容为主；'
+            '结果将自动填入「提示词字块」，确认后即可生成图片。',
             style: TextStyle(
               fontSize: 11,
               height: 1.5,
@@ -824,7 +816,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
       await _saveBlock(title: _autoTitle(prompt), silent: true);
       if (!mounted) return;
       _tabs.animateTo(_promptTabIndex);
-      showToast(context, '已提炼并填入「提示词字块」，确认或修改后点「生成图片」');
+      showToast(context, '已提炼并填入提示词字块');
     } on ApiException catch (e) {
       if (mounted && e.kind != ApiErrorKind.cancelled) {
         showToast(context, e.userMessage);
@@ -860,7 +852,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
               ),
             ),
             Text(
-              _isGlobal ? '全局字块（不归属任何角色卡）' : '仅对「$cardName」生效',
+              _isGlobal ? '全局字块（不关联角色卡）' : '仅对「$cardName」生效',
               style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
           ],
@@ -949,9 +941,8 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
           padding: const EdgeInsets.only(top: 8, left: 2),
           child: Text(
             _isGlobal
-                ? '全局工作台不绑定聊天记录：直接写提示词点「生成图片」即可；'
-                    '这里生成的图片只保存在全局图库，不会出现在任何角色卡的图库里。'
-                : '确认或修改提示词后点「生成图片」；需要 AI 生成提示词请到「提炼」页签。',
+                ? '全局工作台不关联角色卡：生成的图片仅保存在全局图库。'
+                : '确认或修改提示词后即可生成；AI 撰写提示词请使用「提炼」功能。',
             style: TextStyle(
               fontSize: 11,
               height: 1.5,
@@ -984,7 +975,7 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Center(
               child: Text(
-                '还没有字块：点「存为字块」保存当前提示词，或到「提炼」页让 AI 生成',
+                '还没有字块，可保存当前提示词或通过「提炼」生成',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
@@ -1075,12 +1066,10 @@ class _ImageWorkbenchPageState extends ConsumerState<ImageWorkbenchPage>
         icon: Icons.photo_library_outlined,
         title: _isGlobal ? '全局图库还是空的' : '这张角色卡的图库还是空的',
         description: _isGlobal
-            ? '在「提示词字块」里写好描述并点「生成图片」，'
-                '或在各角色卡的生图工作台里生成图片——所有角色卡的图片都会汇总到这里。\n'
-                '删除角色卡后，它的图片也会保留在全局图库。'
-            : '在「提示词字块」里写好描述并点「生成图片」，'
-                '或在「提炼」里输入一段内容让 AI 提炼成提示词。\n'
-                '图库按角色卡隔离，不同卡的图片不会混在一起；删除角色卡后图片会回退到全局图库。',
+            ? '写好提示词即可生成图片；所有角色卡的图片都会汇总到这里，'
+                '删除角色卡后也会保留。'
+            : '写好提示词即可生成图片，也可通过「提炼」生成提示词。\n'
+                '图库按角色卡隔离；删除角色卡后，图片会保留在全局图库。',
       );
     }
     final repo = ref.read(imageRepositoryProvider);

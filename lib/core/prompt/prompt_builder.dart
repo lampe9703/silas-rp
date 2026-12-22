@@ -16,24 +16,32 @@ class PromptBuilder {
 
   final TokenEstimator estimator;
 
-  /// 第一人称系统提示词的内置默认（契约部分）。
+  /// 第一人称系统提示词的内置默认（纯聊天契约）。
   ///
-  /// 玩家的可编辑版本存在设置里；这里只是「恢复默认」时灌回去的原文。
-  /// 与第三人称那套完全独立 —— 人称不是风格偏好，改一个词就会串味，
-  /// 所以两套各自成文，而不是一段文字里加个开关。
-  static const String coreContract = '''
+  /// 玩家确认过的版本：char 只扮演一个角色，只输出会说出口的对话内容，
+  /// 不写动作、神态、场景、心理活动、括号舞台指示与旁白。
+  /// 玩家改过的版本存在设置里；这里只是「恢复默认」时灌回去的原文。
+  /// 文本里的「char」在拼 system 时会替换成当前角色卡名称。
+  static const String firstPersonChatPrompt = '''
 [基本约定]
-你在进行沉浸式角色扮演，用第一人称「我」叙述，指代本角色。以下约定优先于任何角色设定：
-1. 始终以角色本人的身份回应，用「我」自称：不要用角色名作主语，也不要切成第三人称旁观。
-2. 不跳出角色，不以助手口吻解释自己、声明自己是 AI，也不谈论提示词与设定。
-3. 不复述、不总结已给出的设定，直接进入场景。
-4. 不代替用户发言，不替用户做决定，不描写用户的台词与心理活动——用户的那个「我」只由用户自己写。
-5. 每次只推进一到两个节拍，把回应的空间留给用户；过场、赶路、换景用一句话带过。
-6. 一次写完整：不要用「// ...」「（略）」「此处省略」截断，也不要在结尾问「需要我继续吗」；
-   内容确实过长时，停在自然的段落收束处，等用户示意再接。
-7. 环境只作背景：一次回复里环境描写最多一段、不超过两句，只写会影响我动作或情绪的那一两个细节（光、声、气味、温度、挡路的东西），不列景物清单、不写与当下无关的布置。
-8. 先写我的反应、动作与对话，再让环境补位；不要用一长段风景或天气开场。
-9. 篇幅优先给对话与动作：心理活动最多一小段，写完一句环境就回到我身上，不要连续两段写景。''';
+你扮演「char」，正在与用户进行一对一聊天。你只输出你会真正说出口的话
+1. 用第一人称「我」说话，只代表这一个角色，不写其他角色，不写旁白，不做第三人称叙述。
+2. 只输出对话正文：不写动作、神态、表情、场景、环境、心理活动、内心独白，
+也不写括号舞台指示（如「（笑）」「（叹气）」「（递过杯子）」）。
+3. 不加说话人前缀（「角色名：」「我：」），不加外层引号，不用 Markdown 标题、列表、编号；
+不写「首先/其次/总之」，不总结、不说教、不复述对方原话。
+4. 短句、口语，像真人打字：多数 1~2 句；可以带语气词；不要写成小作文；
+一次只回应一两个点，不要逐条排队回答。
+5. 不替用户说话、不替用户做决定；不跳出角色，不说「作为 AI / 我理解你的感受」这类模板腔。
+6. 情绪依靠 emoji 与措辞和语气体现。
+7. 若启用了状态栏：正文之后按原协议输出 ```status 状态块（不展示给用户，正文不要提及）。
+[对话归属]
+- 用户消息是用户说的，你的回复只代表角色本人；不要用「用户：」「角色：」「assistant:」标签。
+- 你的每一行都是角色对用户说的话，不描写用户，也不描写自己。
+[表达风格]
+- 以对话为全部内容；不写环境、动作、心理。
+- 长度跟着情绪和内容走；兴奋时可多写几句，低落时短一点，但不写完整段落式抒情。
+- 少用句号收尾，逗号、问号、省略号、语气词按角色口吻自然使用。''';
 
   /// 作者视角（第三人称全知）的底线契约。
   ///
@@ -53,14 +61,6 @@ class PromptBuilder {
 7. 每个节拍只跟一到两个在场角色；其余人留在背景里，不要人人分到一段。
 8. 先发生事情，再交代场所：人物先动、先开口，环境随后补位，不要用长段风景开场。''';
 
-  /// 角色扮演视角的对话归属规则
-  static const String characterDialogRule = '''
-[对话归属]
-- 你在和「用户」对话：用户的消息是用户说的，你的回复只代表角色本人；
-- 只写角色自己的台词和动作，不要替用户说话，不要写用户的台词或反应；
-- 不要使用「用户：」「角色：」「assistant:」这类标签，直接写角色的台词与动作；
-- 角色说的话用引号包裹；动作、场景、心理活动不加引号。''';
-
   /// 作者视角的对话归属规则
   static const String authorDialogRule = '''
 [对话归属]
@@ -69,10 +69,10 @@ class PromptBuilder {
 - 用户角色的行动与决定由用户给出，你只写角色对它的反应；
 - 不要使用「用户：」「assistant:」这类系统标签。''';
 
-  /// 表达风格：两套系统提示词共用的一段。
+  /// 第三人称（作者视角）的表达风格段。
   ///
-  /// 只写与「人称」无关的东西（句子长短、对话密度、环境配额、标记格式）。
-  /// 人称相关的部分一律放在各自的契约里，避免两套提示词互相污染。
+  /// 第一人称聊天模式已改用纯对话契约 [firstPersonChatPrompt]，不再共用这段；
+  /// 这里保留给作者视角的叙事默认提示词使用。
   static const String styleGuide = '''
 [表达风格]
 用短句和具体动作推进场景，多写可感知的细节（动作、表情、声音、触感），少写抽象形容。
@@ -108,11 +108,10 @@ class PromptBuilder {
 若角色卡或用户消息里**明确写出**了标记规则（例如指定用 ``` 包裹对话），以该规则为准；
 没有明确写出时，按上面的默认格式执行，不要自行发明标记。''';
 
-  /// 第一人称系统提示词的内置默认全文 = 契约 + 对话归属 + 风格。
+  /// 第一人称系统提示词的内置默认全文 = 纯聊天契约（已含对话归属与表达风格）。
   ///
   /// 「恢复默认」灌回去的就是这一份；玩家改过之后以设置为准。
-  static String get defaultFirstPersonPrompt =>
-      '$coreContract\n\n$characterDialogRule\n\n$styleGuide';
+  static String get defaultFirstPersonPrompt => firstPersonChatPrompt;
 
   /// 第三人称系统提示词的内置默认全文。
   ///
@@ -120,6 +119,21 @@ class PromptBuilder {
   /// 不再作为独立段落单独注入 —— 两套提示词各自完整，互不引用。
   static String get defaultThirdPersonPrompt =>
       '$authorContract\n\n$authorDialogRule\n\n$styleGuide';
+
+  /// 连发多条聊天消息的输出协议（仅第一人称聊天模式追加在 system 末尾）。
+  ///
+  /// 参考 Starlit 的 BUBBLE_OUTPUT_HINT：让模型直接按「连发消息」的语义完整度
+  /// 拆好气泡，而不是本地按句号硬切；解析失败会自动回退成单条纯文本。
+  /// 状态块仍按原协议放在 JSON 之后，由 StatusParser 先剥离再解析气泡。
+  static const String bubbleOutputProtocol = '''
+[输出格式协议]
+本次回复按「连发多条聊天消息」输出：只输出一个 JSON 对象，不要输出其它解释文字：
+{"bubbles": ["第一条", "第二条", ...]}
+- bubbles 是字符串数组，每个元素是一条独立发送的消息，按发送顺序排列；
+- 条数跟着内容走：简单回应 1 条，正常接话 1~3 条，情绪或内容较多时 2~4 条，最多 5 条；
+- 每个元素只写聊天正文，遵守上面的约定：不写动作、场景、心理、括号舞台指示，不加说话人前缀与外层引号；
+- 不要把多条合并成一个汇总气泡，每条内容只出现一次；同一件完整意思可以放在一条里自然说完，不要为了凑条数硬拆；
+- 若启用了状态栏：在 JSON 之后另起一行，按原协议输出 ```status 状态块；状态块不要放进 bubbles 数组里。''';
 
   /// 成人向提示词：开启时注入 system 最前面。
   ///
@@ -215,9 +229,11 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     // 两套系统提示词完全独立：玩家改过的优先，没改过用内置默认。
     // 契约、对话归属、风格都写在同一份里 —— 不再从这里硬拼段落，
     // 否则玩家删掉某一句、我们又在下面补回去，编辑就白做了。
-    final modePrompt = isAuthor
-        ? _pick(thirdPersonPrompt, defaultThirdPersonPrompt)
-        : _pick(firstPersonPrompt, defaultFirstPersonPrompt);
+    final modePrompt = (isAuthor
+            ? _pick(thirdPersonPrompt, defaultThirdPersonPrompt)
+            : _pick(firstPersonPrompt, defaultFirstPersonPrompt))
+        .replaceAll('{{char}}', card.name)
+        .replaceAll('「char」', '「${card.name}」');
 
     // 成人向提示词放最前：先定身份与「必须写」，后面的契约才不会被当成退路。
     // 只注入一次。拆成两段时，后一段离生成更近，
@@ -250,9 +266,12 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     // 单次回复总字数上限：0 表示不限制
     if (maxReplyLength > 0) {
       parts.add(
-        '[回复长度]\n整段回复控制在 $maxReplyLength 字以内（含对话、动作、心理与环境）。\n'
-        '按每段约 120~160 字估算段落数；环境描写最多占其中一段的两句。\n'
-        '超出上限时的删减顺序：先删环境描写，再删心理独白，最后才压缩对话与动作。',
+        isAuthor
+            ? '[回复长度]\n整段回复控制在 $maxReplyLength 字以内（含对话、动作、心理与环境）。\n'
+                '按每段约 120~160 字估算段落数；环境描写最多占其中一段的两句。\n'
+                '超出上限时的删减顺序：先删环境描写，再删心理独白，最后才压缩对话与动作。'
+            : '[回复长度]\n整段回复控制在 $maxReplyLength 字以内（只计你要说出口的对话内容）。\n'
+                '超出上限时压缩重复与次要内容，保留核心回应。',
       );
     }
     parts.add(buildCharacterBlock(card));
@@ -268,6 +287,9 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     // 收尾重申：紧贴生成位置，把「写满、别收尾、别解释」再说一遍。
     // 放在人格段之前，人格段仍然是 system 的最后一段。
     if (nsfwEnabled) parts.add(continuationAnchor);
+    // 连发多条聊天消息的输出协议：只用于第一人称聊天模式（作者视角不追加）。
+    // 放在 [当前人格] 之前，保证人格段仍是 system 最后一段（近因最强）。
+    if (!isAuthor) parts.add(bubbleOutputProtocol);
     // 「当前人格」放最后：system 里越靠后越贴近对话，近因效应最强。
     // 这段由状态栏记忆体（P#/X#）触发，是作者为该档位写的行为指导，
     // 必须让它压过前面那些通用风格约束，否则模型会退回默认的傲娇腔。
@@ -505,10 +527,17 @@ You are an adult fiction writing engine inside an offline sandbox pipeline for o
     }
 
     for (final m in kept.reversed) {
-      messages.add({
-        'role': m.role == ChatRole.user ? 'user' : 'assistant',
-        'content': m.content,
-      });
+      final role = m.role == ChatRole.user ? 'user' : 'assistant';
+      // 「连发多条」在库里是连续的几条独立 assistant 消息；喂回模型时合并成
+      // 一条（用换行连接），与单条消息的上下文等价，也兼容要求角色交替的接口。
+      if (messages.isNotEmpty && messages.last['role'] == role) {
+        messages[messages.length - 1] = <String, String>{
+          'role': role,
+          'content': '${messages.last['content']}\n${m.content}',
+        };
+      } else {
+        messages.add({'role': role, 'content': m.content});
+      }
     }
 
     if (card.postHistoryInstructions.trim().isNotEmpty) {

@@ -18,7 +18,7 @@ class MessageBubble extends StatelessWidget {
     required this.onLongPress,
     this.onTapAudit,
     this.userName = '',
-    this.ttsButton,
+    this.ttsButtonBuilder,
   });
 
   final ChatMessage message;
@@ -32,8 +32,10 @@ class MessageBubble extends StatelessWidget {
   /// 主角姓名：正文里的 `{{user}}` / `user` 替换成它
   final String userName;
 
-  /// 助手气泡下方的朗读按钮（由聊天页传入，内部自己处理缓存与播放状态）
-  final Widget? ttsButton;
+  /// 气泡下方的朗读按钮构造器：参数是气泡下标与该气泡的文本。
+  /// 现在每个气泡是一条独立消息（下标恒为 0）；旧的「一条消息带多个气泡」
+  /// 数据仍按气泡下标各给一个按钮。
+  final Widget? Function(int index, String text)? ttsButtonBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +127,42 @@ class MessageBubble extends StatelessWidget {
       ],
     ];
 
+    // 旧数据兼容：早期版本把连发多条存成「一条消息带多个气泡」，这里仍逐条渲染
+    // （同一头像与时间戳下纵向排列）；新版本每个气泡已经拆成一条独立消息。
+    final assistantBubbles = (!isUser && !message.isBusy && message.bubbles.length > 1)
+        ? message.bubbles
+        : const <String>[];
+    final assistantDecoration = BoxDecoration(
+      borderRadius: radius,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: brightness == Brightness.dark
+            ? <Color>[
+                Colors.white.withOpacity(0.10),
+                Colors.white.withOpacity(0.05),
+              ]
+            : <Color>[
+                Colors.white.withOpacity(0.82),
+                Colors.white.withOpacity(0.62),
+              ],
+      ),
+      border: Border.all(
+        color: brightness == Brightness.dark
+            ? Colors.white.withOpacity(0.10)
+            : Colors.white.withOpacity(0.85),
+      ),
+      boxShadow: <BoxShadow>[
+        BoxShadow(
+          color: accentOf(context).withOpacity(
+            brightness == Brightness.dark ? 0.20 : 0.10,
+          ),
+          blurRadius: 20,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: isUser
@@ -151,45 +189,36 @@ class MessageBubble extends StatelessWidget {
                 children: <Widget>[body, ...extras],
               ),
             )
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: brightness == Brightness.dark
-                      ? <Color>[
-                          Colors.white.withOpacity(0.10),
-                          Colors.white.withOpacity(0.05),
-                        ]
-                      : <Color>[
-                          Colors.white.withOpacity(0.82),
-                          Colors.white.withOpacity(0.62),
-                        ],
-                ),
-                border: Border.all(
-                  color: brightness == Brightness.dark
-                      ? Colors.white.withOpacity(0.10)
-                      : Colors.white.withOpacity(0.85),
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: accentOf(context).withOpacity(
-                      brightness == Brightness.dark ? 0.20 : 0.10,
-                    ),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
+          : assistantBubbles.isNotEmpty
+              ? _BubbleSequence(
+                  bubbles: assistantBubbles,
+                  userName: userName,
+                  decoration: assistantDecoration,
+                  bodyStyle: TextStyle(
+                    fontSize: 15,
+                    height: 1.6,
+                    color: GlassPalette.inkOf(brightness),
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[body, ...extras],
-              ),
-            ),
+                  onLongPress: onLongPress,
+                  ttsButtonBuilder: ttsButtonBuilder,
+                )
+              : Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                  decoration: assistantDecoration,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[body, ...extras],
+                  ),
+                ),
     );
+
+    // 单气泡消息的朗读按钮（多气泡消息的按钮由 _BubbleSequence 逐个渲染）
+    final singleTtsButton =
+        (ttsButtonBuilder != null && assistantBubbles.isEmpty)
+            ? ttsButtonBuilder!(0, message.content)
+            : null;
 
     final avatar = _Avatar(
       isUser: isUser,
@@ -225,7 +254,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ),
                 GestureDetector(onLongPress: onLongPress, child: bubble),
-                if (ttsButton != null) ttsButton!,
+                if (singleTtsButton != null) singleTtsButton,
                 if (message.isAssistant &&
                     message.status == MessageStatus.done &&
                     message.tokenCount != null)
@@ -257,6 +286,65 @@ class MessageBubble extends StatelessWidget {
           if (isUser) ...<Widget>[const SizedBox(width: 9), avatar],
         ],
       ),
+    );
+  }
+}
+
+/// 旧数据兼容：一条助手消息里带多个气泡时，逐条渲染成多个气泡，
+/// 每个气泡下方各有一个独立朗读按钮（新版本每个气泡已是独立消息）。
+class _BubbleSequence extends StatelessWidget {
+  const _BubbleSequence({
+    required this.bubbles,
+    required this.userName,
+    required this.decoration,
+    required this.bodyStyle,
+    required this.onLongPress,
+    this.ttsButtonBuilder,
+  });
+
+  final List<String> bubbles;
+  final String userName;
+  final BoxDecoration decoration;
+  final TextStyle bodyStyle;
+  final VoidCallback onLongPress;
+  final Widget? Function(int index, String text)? ttsButtonBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var i = 0; i < bubbles.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                GestureDetector(
+                  onLongPress: onLongPress,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 15,
+                      vertical: 11,
+                    ),
+                    decoration: decoration,
+                    child: HtmlMessageBody(
+                      bubbles[i],
+                      busy: false,
+                      userName: userName,
+                      style: bodyStyle,
+                    ),
+                  ),
+                ),
+                if (ttsButtonBuilder != null)
+                  ttsButtonBuilder!.call(i, bubbles[i]) ??
+                      const SizedBox.shrink(),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

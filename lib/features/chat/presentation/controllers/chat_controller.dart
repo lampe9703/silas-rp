@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app_providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/openai_client.dart';
+import '../../../../core/prompt/bubble_parser.dart';
 import '../../../../core/prompt/prompt_builder.dart';
 import '../../../../core/prompt/response_auditor.dart';
 import '../../../../core/prompt/status_parser.dart';
@@ -90,6 +91,9 @@ class ChatState {
 /// 对话控制器。family 参数为角色卡 id，一个角色卡下可管理多个会话。
 class ChatController extends FamilyNotifier<ChatState, String> {
   static const int pageSize = 40;
+
+  /// 「连发多条」拆出的独立气泡之间的时间间隔（毫秒）：界面按 createdAt 逐条延迟显示
+  static const int bubbleGapMs = 2500;
 
   CancelToken? _cancelToken;
 
@@ -578,8 +582,12 @@ class ChatController extends FamilyNotifier<ChatState, String> {
           if (buffer.isNotEmpty) {
             // 状态块不该出现在气泡里，流式阶段就要剥掉
             final visible = StatusParser.stripForDisplay(buffer.toString());
-            _messageDao.updateContent(placeholder.id, visible);
-            _patchMessage(placeholder.id, content: visible);
+            // 气泡协议输出时只显示已闭合的气泡文本，不把 JSON 原文刷到界面上
+            final preview = BubbleParser.looksLikeBubbleProtocol(visible)
+                ? BubbleParser.extractPartial(visible).join('\n')
+                : visible;
+            _messageDao.updateContent(placeholder.id, preview);
+            _patchMessage(placeholder.id, content: preview);
           }
           if (reasoningBuffer.isNotEmpty) {
             final thinking = reasoningBuffer.toString();
@@ -603,12 +611,19 @@ class ChatController extends FamilyNotifier<ChatState, String> {
         buffer.toString(),
         knownKeys: knownKeys,
       );
+      // 先按「连发多条聊天消息」协议解析气泡（必须在中文引号替换之前做，
+      // 否则字符串里的 “” 被换成 " 会破坏 JSON）；解析失败回退成单条纯文本。
+      final bubbleList = BubbleParser.parse(parsed.visibleText);
+      final bubbles = bubbleList
+          ?.map((b) => b.replaceAll('\u201c', '"').replaceAll('\u201d', '"'))
+          .toList(growable: false);
       // 入库前把中文引号统一成英文引号。
       // 只靠渲染层转换是「治标」：DB 里仍是中文引号，历史消息喂回模型时
       // 模型看到的还是中文引号，会一直沿用。入库就替换，模型才能学会英文引号。
-      final text = parsed.visibleText
+      final visibleText = parsed.visibleText
           .replaceAll('\u201c', '"')
           .replaceAll('\u201d', '"');
+      final text = bubbles == null ? visibleText : bubbles.join('\n');
       // 上游返回 200 却一个正文字都没给（或者只给了一个状态块）：
       // 以前会安静地存成一条空气泡，比报错更难排查。这里直接当失败处理，
       // 让用户至少看到「上游没给正文」，而不是怀疑自己点错了。
@@ -659,27 +674,89 @@ class ChatController extends FamilyNotifier<ChatState, String> {
         statusSnapshot = jsonEncode(merged);
       }
 
-      _messageDao.finalize(
-        placeholder.id,
-        status: MessageStatus.done,
-        content: text,
-        reasoning: reasoningBuffer.isEmpty ? null : reasoningBuffer.toString(),
-        tokenCount: promptTokens + completionTokens,
-        finishReason: finishReason,
-        latencyMs: elapsed,
-        statusSnapshot: statusSnapshot.isEmpty ? null : statusSnapshot,
-      );
-      if (!audit.isClean) {
-        _messageDao.setAudit(placeholder.id, auditJson);
+      // 「连发多条」：每个气泡拆成一条独立消息（各自的 id / seq / 时间戳），
+      // 不再是「一条消息带多个气泡」——每条都能单独朗读、复制、编辑、删除。
+      // 第 2 条起的时间戳按 2.5 秒递增，界面据此逐条延迟显示。
+      final splitBubbles =
+          (bubbles != null && bubbles.length > 1) ? bubbles : null;
+      final firstText = splitBubbles == null ? text : splitBubbles.first;
+      final totalTokens = promptTokens + completionTokens;
+      final reasoningText =
+          reasoningBuffer.isEmpty ? null : reasoningBuffer.toString();
+
+      if (splitBubbles == null) {
+        _messageDao.finalize(
+          placeholder.id,
+          status: MessageStatus.done,
+          content: firstText,
+          bubbles: '',
+          reasoning: reasoningText,
+          tokenCount: totalTokens,
+          finishReason: finishReason,
+          latencyMs: elapsed,
+          statusSnapshot: statusSnapshot.isEmpty ? null : statusSnapshot,
+        );
+        if (!audit.isClean) {
+          _messageDao.setAudit(placeholder.id, auditJson);
+        }
+        _patchMessage(
+          placeholder.id,
+          content: firstText,
+          bubbles: const <String>[],
+          status: MessageStatus.done,
+          reasoning: reasoningText,
+          auditJson: auditJson,
+          statusSnapshot: statusSnapshot.isEmpty ? null : statusSnapshot,
+        );
+      } else {
+        // 第一条沿用占位消息
+        _messageDao.finalize(
+          placeholder.id,
+          status: MessageStatus.done,
+          content: firstText,
+          bubbles: '',
+          reasoning: reasoningText,
+        );
+        _patchMessage(
+          placeholder.id,
+          content: firstText,
+          bubbles: const <String>[],
+          status: MessageStatus.done,
+          reasoning: reasoningText,
+        );
+        // 其余气泡：各插一条独立消息；整轮统计 / 审校 / 状态快照挂在最后一条
+        final baseTime = nowMs();
+        final extra = <ChatMessage>[];
+        for (var i = 1; i < splitBubbles.length; i++) {
+          final isLast = i == splitBubbles.length - 1;
+          final at = baseTime + i * bubbleGapMs;
+          final msg = ChatMessage(
+            id: newId(),
+            sessionId: session.id,
+            seq: placeholder.seq + i,
+            role: ChatRole.assistant,
+            content: splitBubbles[i],
+            status: MessageStatus.done,
+            tokenCount: isLast ? totalTokens : null,
+            model: placeholder.model,
+            apiConfigId: placeholder.apiConfigId,
+            finishReason: isLast ? finishReason : null,
+            latencyMs: isLast ? elapsed : null,
+            statusSnapshot: isLast ? statusSnapshot : '',
+            auditJson: isLast ? auditJson : '',
+            createdAt: at,
+            updatedAt: at,
+          );
+          _messageDao.insertMessage(msg);
+          if (isLast && !audit.isClean) {
+            _messageDao.setAudit(msg.id, auditJson);
+          }
+          extra.add(msg);
+        }
+        state = state.copyWith(
+          messages: <ChatMessage>[...state.messages, ...extra],
+        );
       }
-      _patchMessage(
-        placeholder.id,
-        content: text,
-        status: MessageStatus.done,
-        reasoning: reasoningBuffer.isEmpty ? null : reasoningBuffer.toString(),
-        auditJson: auditJson,
-        statusSnapshot: statusSnapshot.isEmpty ? null : statusSnapshot,
-      );
       _recordUsage(
         apiConfig: apiConfig,
         card: card,
@@ -836,7 +913,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
     final trimmed = content.trim();
     if (trimmed.isEmpty) return;
     _messageDao.updateContentById(message.id, trimmed, null);
-    _patchMessage(message.id, content: trimmed);
+    _patchMessage(message.id, content: trimmed, bubbles: const <String>[]);
     _removeMessageTtsCache(message);
     _refreshSessionMeta();
   }
@@ -885,6 +962,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
   void _patchMessage(
     String id, {
     String? content,
+    List<String>? bubbles,
     String? reasoning,
     String? auditJson,
     String? statusSnapshot,
@@ -895,6 +973,7 @@ class ChatController extends FamilyNotifier<ChatState, String> {
       if (m.id != id) return m;
       return m.copyWith(
         content: content ?? m.content,
+        bubbles: bubbles ?? m.bubbles,
         reasoning: reasoning ?? m.reasoning,
         auditJson: auditJson ?? m.auditJson,
         statusSnapshot: statusSnapshot ?? m.statusSnapshot,

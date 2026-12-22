@@ -17,6 +17,7 @@ import '../domain/chat_models.dart';
 import '../domain/session_tag.dart';
 import 'controllers/chat_controller.dart';
 import 'widgets/chat_input_bar.dart';
+import 'widgets/delayed_reveal.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/session_tag_picker.dart';
 import 'widgets/model_picker_sheet.dart';
@@ -239,7 +240,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                       userName: ref
                                           .watch(appSettingsProvider)
                                           .userName,
-                                      ttsButton: _ttsButtonFor(
+                                      ttsButtonBuilder: _ttsButtonBuilderFor(
                                           state.messages.first, state),
                                       onTapAudit: () =>
                                           _showAudit(state.messages.first),
@@ -265,19 +266,26 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                   }
                                   final message = state.messages[
                                       state.messages.length - 1 - index];
-                                  return MessageBubble(
-                                    message: message,
-                                    card: card,
-                                    cardAvatar: avatarFile,
-                                    userName:
-                                        ref.watch(appSettingsProvider).userName,
-                                    ttsButton: _ttsButtonFor(message, state),
-                                    onTapAudit: () => _showAudit(message),
-                                    onLongPress: () => _showMessageActions(
-                                      context,
-                                      message,
-                                      state,
-                                      controller,
+                                  // 连发多条拆出的后续气泡带未来时间戳：到点才出现
+                                  return DelayedReveal(
+                                    key: ValueKey<String>('msg-${message.id}'),
+                                    revealAtMs: message.createdAt,
+                                    child: MessageBubble(
+                                      message: message,
+                                      card: card,
+                                      cardAvatar: avatarFile,
+                                      userName: ref
+                                          .watch(appSettingsProvider)
+                                          .userName,
+                                      ttsButtonBuilder:
+                                          _ttsButtonBuilderFor(message, state),
+                                      onTapAudit: () => _showAudit(message),
+                                      onLongPress: () => _showMessageActions(
+                                        context,
+                                        message,
+                                        state,
+                                        controller,
+                                      ),
                                     ),
                                   );
                                 },
@@ -838,8 +846,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  /// 助手消息气泡下方的朗读按钮：只在生成完成、有正文且有会话时显示。
-  Widget? _ttsButtonFor(ChatMessage message, ChatState state) {
+  /// 助手消息气泡下方的朗读按钮构造器：只在生成完成、有正文且有会话时显示。
+  /// 每个气泡是一条独立消息，朗读缓存与播放都以这条消息的 id 为单位。
+  Widget? Function(int index, String text)? _ttsButtonBuilderFor(
+      ChatMessage message, ChatState state) {
     final session = state.session;
     if (session == null ||
         !message.isAssistant ||
@@ -847,12 +857,17 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         message.content.trim().isEmpty) {
       return null;
     }
-    return MessageTtsButton(
-      cardId: widget.cardId,
-      sessionId: session.id,
-      messageId: message.id,
-      text: message.content,
-    );
+    // 旧数据兼容：早期「一条消息带多个气泡」的缓存 id 以 message.id_ 开头
+    final multi = message.bubbles.length > 1;
+    return (int index, String text) {
+      final keyId = multi ? '${message.id}_b$index' : message.id;
+      return MessageTtsButton(
+        cardId: widget.cardId,
+        sessionId: session.id,
+        messageId: keyId,
+        text: text,
+      );
+    };
   }
 
   /// 朗读一段文本（「朗读短句」用）。没配语音模型时给出提示。

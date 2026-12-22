@@ -4,7 +4,7 @@
 /// 所有时间字段为毫秒时间戳（INTEGER），所有金额为「微单位」（INTEGER）。
 library;
 
-const int kSchemaVersion = 20;
+const int kSchemaVersion = 21;
 
 /// v1 建表语句。按依赖顺序排列（被引用的表在前）。
 const List<String> kSchemaV1 = <String>[
@@ -309,6 +309,14 @@ CREATE TABLE world_snippets (
   updated_at      INTEGER NOT NULL
 )
 ''',
+];
+
+/// v21：消息新增 bubbles 列——「连发多条聊天消息」协议解析出的气泡列表（JSON 数组）。
+///
+/// 空串 = 单条消息（老数据与回退纯文本的情况），UI 仍按一条气泡渲染；
+/// 非空时 content 为各气泡按换行拼接的文本，UI 按 bubbles 逐条渲染成多个气泡。
+const List<String> kSchemaV21 = <String>[
+  "ALTER TABLE messages ADD COLUMN bubbles TEXT NOT NULL DEFAULT ''",
 ];
 
 /// v20：生图作品与提示词字块去掉对 character_cards 的外键级联。
